@@ -13,6 +13,7 @@ from agentic_call_center.core.rate_limit import (
     reset_rate_limits,
 )
 from agentic_call_center.core.security import hash_password
+from agentic_call_center.db import seed
 from agentic_call_center.db.models import User
 from agentic_call_center.db.seed import resolve_bootstrap_password
 from agentic_call_center.services.auth_service import change_password
@@ -44,6 +45,27 @@ def test_dev_generates_random_password(monkeypatch):
     assert generated is True
     assert len(password) >= 16
     assert password != "123456"
+
+
+def test_legacy_bootstrap_file_moves_only_when_destination_is_absent(tmp_path):
+    legacy = tmp_path / "legacy.txt"
+    target = tmp_path / "current.txt"
+    legacy.write_bytes(b"sample")
+    seed._migrate_legacy_password_file(legacy, target)
+    assert not legacy.exists()
+    assert target.read_bytes() == b"sample"
+
+    legacy.write_bytes(b"another sample")
+    seed._migrate_legacy_password_file(legacy, target)
+    assert legacy.read_bytes() == b"another sample"
+    assert target.read_bytes() == b"sample"
+
+    legacy.unlink()
+    legacy.mkdir()
+    target.unlink()
+    seed._migrate_legacy_password_file(legacy, target)
+    assert legacy.is_dir()
+    assert not target.exists()
 
 
 def test_token_bucket_limits_burst():

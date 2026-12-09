@@ -43,6 +43,25 @@ def test_fresh_database_upgrade_creates_full_schema(tmp_path):
     assert {"route", "tool_count"} <= _columns(db_path, "qa_logs")
     assert "sha256" in _columns(db_path, "documents")
     assert "idempotency_key" in _columns(db_path, "handoff_tickets")
+    assert "execution" in _columns(db_path, "messages")
+
+
+def test_execution_upgrade_preserves_existing_answer(tmp_path):
+    db_path = tmp_path / "before-execution.db"
+    result = _run_alembic(["upgrade", "d8e9f0a1b2c3"], db_path)
+    assert result.returncode == 0, result.stderr
+    with sqlite3.connect(db_path) as conn:
+        conn.execute(
+            "INSERT INTO messages (id, session_id, role, content, status) VALUES (?, ?, ?, ?, ?)",
+            ("old-answer", "old-session", "assistant", "已有回答", "complete"),
+        )
+    result = _run_alembic(["upgrade", "head"], db_path)
+    assert result.returncode == 0, result.stderr
+    with sqlite3.connect(db_path) as conn:
+        assert conn.execute("SELECT content, execution FROM messages WHERE id='old-answer'").fetchone() == (
+            "已有回答",
+            None,
+        )
 
 
 def test_existing_database_stamp_then_upgrade_adds_columns(tmp_path):

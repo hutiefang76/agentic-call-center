@@ -47,11 +47,18 @@
                 知识库未命中
               </el-tag>
               <MarkdownRenderer :content="m.content" @cite="(n) => onCiteClick(m, n)" />
+              <div v-if="m.execution?.answer_model || m.execution?.source === 'cache'" class="answer-execution">
+                <span v-if="m.execution.source === 'cache'">缓存命中</span>
+                <span v-if="m.execution.answer_model">
+                  {{ m.execution.source === 'cache' ? '原回答模型' : '回答模型' }} {{ modelLabel(m.execution.answer_model) }}
+                </span>
+              </div>
               <AgentTracePanel
-                v-if="m.trace && m.trace.length"
+                v-if="m.trace?.length || m.agentMeta || m.execution || m.traceExpanded"
+                v-model:expanded="m.traceExpanded"
+                :panel-id="`trace-${m.id}`"
                 :trace="m.trace"
-                :meta="m.agentMeta"
-                :streaming="m.streaming"
+                :meta="{ ...m.agentMeta, ...m.execution }"
               />
             </template>
             <div v-else class="user-text">{{ m.content }}</div>
@@ -66,7 +73,7 @@
               <el-button v-if="m.citations?.length" link size="small" @click="onCiteClick(m, 1)">
                 引用 {{ m.citations.length }}
               </el-button>
-              <el-button link size="small" @click="onLoadTrace(m)">轨迹</el-button>
+              <el-button link size="small" :loading="m.traceLoading" @click="onLoadTrace(m)">轨迹</el-button>
             </div>
             <!-- 流式中 -->
             <div v-if="m.streaming" class="streaming-tip">生成中…</div>
@@ -193,21 +200,31 @@ async function onSessionCmd(cmd, s) {
   }
 }
 
-/** 历史消息轨迹回放：点击「轨迹」按需加载 */
+function modelLabel(model) {
+  return model === 'Mock LLM' ? '模拟模型（Lite）' : model
+}
+
+/** 展开当前消息的轨迹，历史记录按需加载 */
 async function onLoadTrace(m) {
-  if (m.trace?.length) return
-  try {
-    const res = await getMessageTrace(m.id)
-    if (!res.enabled || !res.steps?.length) {
-      ElMessage.info('该消息没有 Agent 执行轨迹')
-      return
+  if (m.traceLoading) return
+  if (!m.trace?.length && !m.traceLoaded) {
+    m.traceLoading = true
+    try {
+      const res = await getMessageTrace(m.id)
+      m.trace = res.steps ?? []
+      m.agentMeta = res.run ?? m.agentMeta
+      m.execution = res.execution ?? m.execution
+      m.traceLoaded = true
+    } catch {
+      ElMessage.error('轨迹加载失败')
+      if (!m.execution && !m.agentMeta) return
+    } finally {
+      m.traceLoading = false
     }
-    m.trace = res.steps.map((s) => ({ ...s, ok: s.ok == null ? 1 : s.ok }))
-    m.agentMeta = res.run
-    await scrollToBottom()
-  } catch {
-    ElMessage.error('轨迹加载失败')
   }
+  m.traceExpanded = true
+  await nextTick()
+  document.getElementById(`trace-${m.id}`)?.scrollIntoView({ block: 'nearest' })
 }
 
 /** 发送问题：SSE 流式渲染回答 */
@@ -240,8 +257,9 @@ async function onSend() {
             botMsg.trace.push({
               node: data.node || 'step',
               step_no: data.step_no,
-              result_preview: data.label || '',
-              ok: data.status === 'ok' ? 1 : data.status === 'empty' ? 1 : 0
+              status: data.status,
+              latency_ms: data.latency_ms,
+              result_preview: data.result_preview || data.label || ''
             })
             scrollToBottom()
           } else if (event === 'tool_call') {
@@ -249,8 +267,8 @@ async function onSend() {
               node: 'tool_call',
               step_no: data.step_no,
               tool_name: data.tool,
-              args_preview: data.args_preview,
-              ok: 1
+              latency_ms: data.latency_ms,
+              args_preview: data.args_preview
             })
             scrollToBottom()
           } else if (event === 'tool_result') {
@@ -258,8 +276,9 @@ async function onSend() {
               node: 'tool_result',
               step_no: data.step_no,
               tool_name: data.tool,
+              latency_ms: data.latency_ms,
               result_preview: data.summary,
-              ok: data.ok ? 1 : 0
+              ok: data.ok
             })
             scrollToBottom()
           } else if (event === 'reasoning') {
@@ -279,11 +298,13 @@ async function onSend() {
             }
             botMsg.streaming = false
             botMsg.id = data.message_id
-            if (data.route || data.steps != null) {
+            botMsg.execution = data.execution ?? (data.cache_hit ? { source: 'cache' } : null)
+            if (data.route || data.steps != null || data.latency_ms != null || data.first_token_ms != null) {
               botMsg.agentMeta = {
                 route: data.route,
                 steps: data.steps,
-                latency_ms: data.latency_ms
+                latency_ms: data.latency_ms,
+                first_token_ms: data.first_token_ms
               }
             }
             if (data.answer_source === 'general') botMsg.status = 'general'
@@ -396,6 +417,10 @@ async function scrollToBottom() {
 .msg-row.user .bubble { background: var(--el-color-primary); color: var(--brand-on-primary); }
 .user-text { white-space: pre-wrap; line-height: 1.6; }
 .src-tag { display: flex; width: fit-content; margin-bottom: 6px; }
+.answer-execution {
+  display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 6px;
+  color: var(--el-text-color-secondary); font-size: 12px; overflow-wrap: anywhere;
+}
 .actions { margin-top: 6px; display: flex; gap: 2px; }
 .streaming-tip { color: var(--el-text-color-secondary); font-size: 12px; margin-top: 4px; }
 

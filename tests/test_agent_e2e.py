@@ -30,7 +30,7 @@ class FakeStreamLLM:
 
 
 def _patch_rewrite(monkeypatch, text="星河 X5 电池容量"):
-    async def fake_rewrite(query, history=None):
+    async def fake_rewrite(query, history=None, **kwargs):
         return text
 
     monkeypatch.setattr(graph_mod, "rewrite_query", fake_rewrite)

@@ -84,6 +84,7 @@ async def list_messages(db: AsyncSession, session_id: str, limit: int = 200) -> 
                 "rewritten_query": m.rewritten_query,
                 "citations": m.citations or [],
                 "status": m.status,
+                "execution": m.execution,
                 "created_at": m.created_at,
             }
         )

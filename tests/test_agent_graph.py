@@ -11,6 +11,7 @@ from agentic_call_center.services.agent.graph import (
     route_after_agent,
 )
 from agentic_call_center.services.agent.runner import run_agent_stream
+from agentic_call_center.services.llm import ModelCalls
 
 PRODUCTS = [
     {
@@ -32,6 +33,8 @@ PRODUCTS = [
 
 class FakeAgentLLM:
     """第一次返回工具调用，第二次返回结束信号"""
+
+    model_name = "planner-model"
 
     def __init__(self):
         self.calls = 0
@@ -58,6 +61,8 @@ class FakeAgentLLM:
 
 
 class FakeStreamLLM:
+    model_name = "answer-model"
+
     async def astream(self, messages):
         for piece in ["星河 X5 价格 3999 元 [1]，", "X5 Pro 价格 5299 元 [2]。"]:
             yield AIMessageChunk(content=piece)
@@ -111,7 +116,8 @@ async def test_multi_hop_stream_runs_tools_and_citations(monkeypatch):
 
     monkeypatch.setattr(graph_mod, "get_llm", fake_get_llm)
 
-    events = [ev async for ev in run_agent_stream("对比星河 X5 和 X5 Pro")]
+    calls = ModelCalls()
+    events = [ev async for ev in run_agent_stream("对比星河 X5 和 X5 Pro", model_calls=calls)]
 
     names = [ev["event"] for ev in events]
     assert "step" in names
@@ -127,6 +133,12 @@ async def test_multi_hop_stream_runs_tools_and_citations(monkeypatch):
     assert "[1]" in done["answer"]
     assert done["cited"] == [1, 2]
     assert done["status"] == "ok"
+    assert calls.answer_model == "answer-model"
+    assert calls.records() == [
+        {"role": "planning", "model": "planner-model", "kind": "llm"},
+        {"role": "planning", "model": "planner-model", "kind": "llm"},
+        {"role": "answer", "model": "answer-model", "kind": "llm"},
+    ]
 class RepeatingAgentLLM:
     """每轮都返回同一个工具调用，用于验证重复调用过滤"""
 

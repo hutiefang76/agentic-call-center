@@ -7,6 +7,8 @@ from langchain_core.messages import AIMessageChunk
 
 from agentic_call_center.api.schemas.chat import ChatStreamRequest
 from agentic_call_center.api.v1 import chat as chat_mod
+from agentic_call_center.services.agent import graph as graph_mod
+from agentic_call_center.services.llm import MockChatModel
 
 TOP = [
     {
@@ -22,8 +24,11 @@ TOP = [
 
 
 class FakeStreamLLM:
+    model_name = "gateway-alias"
+
     async def astream(self, messages):
         yield AIMessageChunk(content="星河 X5 售价 3999 元 [1]。")
+        yield AIMessageChunk(content="", response_metadata={"model_name": "provider-model-2026"})
 
 
 class FakeCache:
@@ -82,7 +87,7 @@ def harness(monkeypatch):
         ),
     )
 
-    async def fake_rewrite(query, history=None):
+    async def fake_rewrite(query, history=None, **kwargs):
         return query
 
     monkeypatch.setattr(chat_mod, "rewrite_query", fake_rewrite)
@@ -163,6 +168,12 @@ async def test_agent_disabled_uses_legacy_rag(harness, monkeypatch):
     assert _done(events)["cited"] == [1]
     assert harness["qa_logs"][-1]["route"] == "rag"
     assert harness["cache_sets"][-1]["route"] == "rag"
+    execution = _done(events)["execution"]
+    assert execution["source"] == "rag"
+    assert execution["status"] == "complete"
+    assert execution["answer_model"] == "provider-model-2026"
+    assert execution["model_calls"] == [{"role": "answer", "model": "provider-model-2026", "kind": "llm"}]
+    assert harness["messages"][-1][1]["execution"] == execution
 
 
 @pytest.mark.asyncio
@@ -184,6 +195,8 @@ async def test_agent_failure_degrades_to_legacy_rag(harness, monkeypatch):
 
     assert "error" in names
     assert done["hit"] is True  # 降级后的 RAG 命中
+    assert done["execution"]["source"] == "rag"
+    assert done["execution"]["answer_model"] == "provider-model-2026"
     assert harness["agent_runs"][-1]["status"] == "error"
     assert harness["qa_logs"][-1]["route"] == "rag"
 
@@ -233,6 +246,61 @@ async def test_cache_isolated_between_users(harness):
     # 两次都应真实执行并按用户分别写入缓存
     assert len(harness["cache"].data) == 2
     assert len(harness["cache_sets"]) == 2
+
+
+@pytest.mark.asyncio
+async def test_cache_replay_records_no_model_call(harness, monkeypatch):
+    await harness["run"]()
+
+    def unexpected_call(*args, **kwargs):
+        pytest.fail("缓存回放不应构造模型")
+
+    monkeypatch.setattr(chat_mod, "get_llm", unexpected_call)
+    execution = _done(await harness["run"]())["execution"]
+    assert execution["source"] == "cache"
+    assert execution["answer_model"] is None
+    assert execution["model_calls"] == []
+    assert harness["messages"][-1][1]["execution"] == execution
+
+
+@pytest.mark.asyncio
+async def test_rule_refusal_records_no_answer_model(harness, monkeypatch):
+    monkeypatch.setattr(chat_mod, "hybrid_search", lambda query: [])
+    execution = _done(await harness["run"]())["execution"]
+    assert execution["source"] == "fallback"
+    assert execution["status"] == "fallback"
+    assert execution["answer_model"] is None
+    assert execution["model_calls"] == []
+
+
+@pytest.mark.asyncio
+async def test_agent_response_records_mock_model(harness, monkeypatch):
+    harness["agent_enabled"] = True
+    monkeypatch.setattr(graph_mod, "get_llm", lambda **kwargs: MockChatModel())
+    execution = _done(await harness["run"]("你好"))["execution"]
+    assert execution["source"] == "agent"
+    assert execution["route"] == "chitchat"
+    assert execution["answer_model"] == "Mock LLM"
+    assert execution["model_calls"] == [{"role": "answer", "model": "Mock LLM", "kind": "mock"}]
+    assert harness["messages"][-1][1]["execution"] == execution
+
+
+@pytest.mark.asyncio
+async def test_interrupted_stream_persists_its_answer_model(harness, monkeypatch):
+    class InterruptedLLM:
+        model_name = "partial-model"
+
+        async def astream(self, messages):
+            yield AIMessageChunk(content="已生成的回答")
+            raise RuntimeError("连接中止")
+
+    monkeypatch.setattr(chat_mod, "get_llm", lambda **kwargs: InterruptedLLM())
+    events = await harness["run"]()
+    assert "error" in [event["event"] for event in events]
+    execution = harness["messages"][-1][1]["execution"]
+    assert execution["status"] == "partial"
+    assert execution["source"] == "rag"
+    assert execution["answer_model"] == "partial-model"
 
 
 @pytest.mark.asyncio

@@ -79,6 +79,7 @@ class Message(Base):
     content: Mapped[str] = mapped_column(MEDIUMTEXT, comment="正文（assistant 为含 [n] 引用的 Markdown）")
     rewritten_query: Mapped[Optional[str]] = mapped_column(String(512), comment="查询改写结果（仅 assistant）")
     citations: Mapped[Optional[Any]] = mapped_column(JSON, comment="引用快照列表（冗余便于回放）")
+    execution: Mapped[Optional[dict]] = mapped_column(JSON(none_as_null=True), comment="回答执行摘要")
     token_usage: Mapped[Optional[int]] = mapped_column(Integer, comment="token 消耗")
     status: Mapped[str] = mapped_column(
         Enum("complete", "partial", "error", "general", "fallback", name="message_status"),

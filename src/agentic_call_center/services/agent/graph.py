@@ -31,8 +31,8 @@ from agentic_call_center.services.agent.tools import (
     _dedupe,
     _search_contexts,
 )
-from agentic_call_center.services.agent.trace import preview
-from agentic_call_center.services.llm import get_llm
+from agentic_call_center.services.agent.trace import Timer, preview
+from agentic_call_center.services.llm import ModelCalls, get_llm
 from agentic_call_center.services.rag.fallback import is_business_query, make_general_messages
 from agentic_call_center.services.rag.generation import (
     FALLBACK_TEXT,
@@ -113,17 +113,22 @@ def classify_route(query: str, rewritten: str = "") -> str:
     return "chitchat"
 
 
+def _model_calls(config: RunnableConfig) -> ModelCalls | None:
+    return config.get("configurable", {}).get("model_calls")
+
+
 async def route_node(state: AgentState, config: RunnableConfig) -> dict[str, Any]:
     """路由 + 指代消解；同时初始化 Agent 消息"""
     writer = _writer()
     query = state.get("query", "")
     history = state.get("history") or []
     rewritten = query
-    try:
-        rewritten = await rewrite_query(query, history)
-    except Exception as exc:  # noqa: BLE001 —— 改写失败不阻塞
-        log.warning("agent.route.rewrite_failed", error=str(exc))
-    route = classify_route(query, rewritten)
+    with Timer() as timer:
+        try:
+            rewritten = await rewrite_query(query, history, model_calls=_model_calls(config))
+        except Exception as exc:  # noqa: BLE001 —— 改写失败不阻塞
+            log.warning("agent.route.rewrite_failed", error=str(exc))
+        route = classify_route(query, rewritten)
     writer(
         {
             "event": "step",
@@ -133,6 +138,7 @@ async def route_node(state: AgentState, config: RunnableConfig) -> dict[str, Any
                 "status": "ok",
                 "label": f"路由：{route}",
                 "route": route,
+                "latency_ms": timer.elapsed_ms,
                 "rewritten_query": rewritten,
             },
         }
@@ -149,8 +155,12 @@ async def general_chat_node(state: AgentState, config: RunnableConfig) -> dict[s
     writer = _writer()
     writer({"event": "step", "data": {"step_no": 0, "node": "general_chat", "status": "ok"}})
     llm = get_llm(streaming=True, temperature=0.5)
+    calls = _model_calls(config)
+    call = calls.start("answer", llm) if calls is not None else None
     answer: list[str] = []
     async for chunk in llm.astream(make_general_messages(state["query"], state.get("history"))):
+        if call is not None:
+            call.observe(chunk, answered=bool(chunk.content))
         if chunk.content:
             answer.append(chunk.content)
             writer({"event": "token", "data": {"delta": chunk.content}})
@@ -161,11 +171,12 @@ async def rag_fast_node(state: AgentState, config: RunnableConfig) -> dict[str, 
     """单跳知识问题：走原 RAG 快速路径（不经过 Agent 规划）"""
     writer = _writer()
     query = state.get("rewritten") or state["query"]
-    try:
-        contexts, relevant = await _search_contexts(query, 5)
-    except Exception as exc:  # noqa: BLE001
-        log.warning("agent.rag_fast.failed", error=str(exc))
-        return {"contexts": [], "status": "error", "error": str(exc)[:200]}
+    with Timer() as timer:
+        try:
+            contexts, relevant = await _search_contexts(query, 5)
+        except Exception as exc:  # noqa: BLE001
+            log.warning("agent.rag_fast.failed", error=str(exc))
+            return {"contexts": [], "status": "error", "error": str(exc)[:200]}
     writer(
         {
             "event": "step",
@@ -174,6 +185,7 @@ async def rag_fast_node(state: AgentState, config: RunnableConfig) -> dict[str, 
                 "node": "retrieval",
                 "status": "ok" if relevant else "empty",
                 "label": f"检索到 {len(contexts)} 条",
+                "latency_ms": timer.elapsed_ms,
             },
         }
     )
@@ -199,11 +211,15 @@ async def agent_node(state: AgentState, config: RunnableConfig) -> dict[str, Any
         streaming=False,
         temperature=settings.agent_temperature,
         model=settings.agent_router_model_name,
-    ).bind_tools(ALL_TOOLS)
+    )
+    calls = _model_calls(config)
+    call = calls.start("planning", llm) if calls is not None else None
     system = SystemMessage(
         content=AGENT_SYSTEM_PROMPT.format(max_steps=settings.agent_max_steps)
     )
-    response = await llm.ainvoke([system, *state["messages"]])
+    response = await llm.bind_tools(ALL_TOOLS).ainvoke([system, *state["messages"]])
+    if call is not None:
+        call.observe(response)
 
     raw_calls = list(getattr(response, "tool_calls", None) or [])
     calls, fingerprints = filter_duplicate_calls(
@@ -309,18 +325,28 @@ async def finalize_node(state: AgentState, config: RunnableConfig) -> dict[str, 
 
     query = state.get("rewritten") or state["query"]
     llm = get_llm(streaming=True)
+    calls = _model_calls(config)
+    call = calls.start("answer", llm) if calls is not None else None
     answer: list[str] = []
     usage: dict[str, int] = {}
-    async for chunk in llm.astream(make_messages(query, contexts)):
-        if chunk.content:
-            answer.append(chunk.content)
-            writer({"event": "token", "data": {"delta": chunk.content}})
-        if getattr(chunk, "usage_metadata", None):
-            usage = dict(chunk.usage_metadata)
+    with Timer() as timer:
+        async for chunk in llm.astream(make_messages(query, contexts)):
+            if call is not None:
+                call.observe(chunk, answered=bool(chunk.content))
+            if chunk.content:
+                answer.append(chunk.content)
+                writer({"event": "token", "data": {"delta": chunk.content}})
+            if getattr(chunk, "usage_metadata", None):
+                usage = dict(chunk.usage_metadata)
     writer(
         {
             "event": "step",
-            "data": {"step_no": state.get("steps", 0), "node": "finalize", "status": "ok"},
+            "data": {
+                "step_no": state.get("steps", 0),
+                "node": "finalize",
+                "status": "ok",
+                "latency_ms": timer.elapsed_ms,
+            },
         }
     )
     return {

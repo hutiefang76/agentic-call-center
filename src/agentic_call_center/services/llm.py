@@ -6,6 +6,8 @@ LLM 工厂：阿里云百炼 qwen3.8-flash（OpenAI 兼容，AsyncChatOpenAI）�
 """
 import asyncio
 import re
+from dataclasses import dataclass
+from typing import Literal
 
 from langchain_core.messages import AIMessage, AIMessageChunk, HumanMessage, ToolMessage
 from langchain_openai import ChatOpenAI
@@ -139,6 +141,75 @@ def get_llm(model: str | None = None, streaming: bool = True, temperature: float
         # 仅 LLM_SEND_THINKING_PARAM=true 时透传 enable_thinking（Qwen 系专用参数）
         extra_body=settings.thinking_extra_body or None,
     )
+
+
+_MODEL_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_./:+-]{0,159}")
+ModelRole = Literal["rewrite", "planning", "answer"]
+
+
+def _public_model_name(value) -> str | None:
+    if isinstance(value, str) and _MODEL_NAME.fullmatch(value) and "://" not in value and not value.startswith("sk-"):
+        return value
+    return None
+
+
+@dataclass
+class ModelCall:
+    role: ModelRole
+    kind: Literal["mock", "llm"]
+    model: str | None
+    received: bool = False
+    answered: bool = False
+    tokens: int | None = None
+
+    def observe(self, response, *, answered: bool = False) -> None:
+        self.received = True
+        self.answered |= answered
+        if self.kind == "llm":
+            meta = getattr(response, "response_metadata", None) or {}
+            model = _public_model_name(meta.get("model_name")) or _public_model_name(meta.get("model"))
+            if model:
+                self.model = model
+        usage = getattr(response, "usage_metadata", None) or {}
+        tokens = usage.get("total_tokens")
+        if type(tokens) is int and tokens >= 0:
+            self.tokens = tokens
+
+
+class ModelCalls:
+    """收集单次回答实际收到响应的模型调用，不保存请求或提供商元数据。"""
+
+    def __init__(self) -> None:
+        self._calls: list[ModelCall] = []
+
+    def start(self, role: ModelRole, llm) -> ModelCall:
+        mock = isinstance(llm, MockChatModel)
+        model = "Mock LLM" if mock else _public_model_name(getattr(llm, "model_name", None))
+        call = ModelCall(role, "mock" if mock else "llm", model)
+        self._calls.append(call)
+        return call
+
+    def discard_answer(self) -> None:
+        """降级时保留已执行调用，但弃用旧分支的生成结果。"""
+        for call in self._calls:
+            call.answered = False
+
+    @property
+    def answer_model(self) -> str | None:
+        return next((call.model for call in reversed(self._calls) if call.answered), None)
+
+    @property
+    def token_usage(self) -> int | None:
+        if self._calls and all(call.tokens is not None for call in self._calls):
+            return sum(call.tokens or 0 for call in self._calls)
+        return None
+
+    def records(self) -> list[dict[str, str]]:
+        return [
+            {"role": call.role, "model": call.model, "kind": call.kind}
+            for call in self._calls
+            if call.received and call.model
+        ]
 
 
 def classify_llm_error(exc: BaseException) -> tuple[str, str]:

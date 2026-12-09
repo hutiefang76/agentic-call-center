@@ -16,6 +16,7 @@ from agentic_call_center.core.config import get_settings
 from agentic_call_center.core.logging import get_logger
 from agentic_call_center.services.agent.graph import get_graph
 from agentic_call_center.services.agent.state import initial_state
+from agentic_call_center.services.llm import ModelCalls
 from agentic_call_center.services.rag.generation import extract_citations
 
 log = get_logger(__name__)
@@ -27,6 +28,8 @@ async def run_agent_stream(
     message_id: str = "",
     session_id: str | None = None,
     user_id: int | None = None,
+    *,
+    model_calls: ModelCalls | None = None,
 ) -> AsyncIterator[dict]:
     """执行 Agent 并逐条产出 SSE 事件（最后一个事件固定为 done）"""
     settings = get_settings()
@@ -37,6 +40,7 @@ async def run_agent_stream(
             "session_id": session_id,
             "user_id": user_id,
             "run_id": message_id,
+            "model_calls": model_calls,
         },
         # 最坏路径：route + 每步(agent/tools/collect) + agent + finalize + verify
         "recursion_limit": 3 * settings.agent_max_steps + 6,  # 含 END 收尾余量

@@ -7,7 +7,7 @@
 import re
 
 from agentic_call_center.core.logging import get_logger
-from agentic_call_center.services.llm import get_llm
+from agentic_call_center.services.llm import ModelCalls, get_llm
 
 log = get_logger(__name__)
 
@@ -34,7 +34,7 @@ def _need_rewrite(query: str) -> bool:
     return bool(_PRONOUN_PATTERN.search(query))
 
 
-async def rewrite_query(query: str, history: list[dict]) -> str:
+async def rewrite_query(query: str, history: list[dict], *, model_calls: ModelCalls | None = None) -> str:
     """
     改写查询（qwen 免费模型 + 关 thinking）。
     history: [{"role": "user"/"assistant", "content": "..."}] 最近几轮
@@ -44,9 +44,12 @@ async def rewrite_query(query: str, history: list[dict]) -> str:
     history_text = "\n".join(f"{m['role']}: {m['content'][:200]}" for m in history)
     try:
         llm = get_llm(streaming=False, temperature=0.0)
+        call = model_calls.start("rewrite", llm) if model_calls is not None else None
         result = await llm.ainvoke(
             _REWRITE_PROMPT.format(history=history_text, query=query)
         )
+        if call is not None:
+            call.observe(result)
         rewritten = (result.content or "").strip()
         # 空输出/超长输出回退原查询（防御性）
         if not rewritten or len(rewritten) > 500:

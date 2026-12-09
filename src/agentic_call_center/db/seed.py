@@ -3,10 +3,11 @@
 
 安全默认值：
 - 生产环境必须显式设置 BOOTSTRAP_ADMIN_PASSWORD（≥8 位），否则拒绝启动；
-- 开发/Lite 模式未设置时生成随机密码，写入 .run/bootstrap-admin.txt（已 gitignore），
-  不再使用 admin/123456 这种公开默认口令；
+- 开发/Lite 模式未设置时生成随机密码，分别写入
+  .run/agentic-call-center-admin.txt 和 .run/agentic-call-center-lite-admin.txt；
 - 新管理员首次登录必须修改密码。
 """
+import os
 import secrets
 from pathlib import Path
 
@@ -21,8 +22,8 @@ from agentic_call_center.db.models import User
 log = get_logger(__name__)
 
 BOOTSTRAP_PASSWORD_MIN_LENGTH = 8
-BOOTSTRAP_PASSWORD_FILE = PROJECT_ROOT / ".run" / "bootstrap-admin.txt"
-LITE_BOOTSTRAP_PASSWORD_FILE = PROJECT_ROOT / ".run" / "lite-web-admin.txt"
+BOOTSTRAP_PASSWORD_FILE = PROJECT_ROOT / ".run" / "agentic-call-center-admin.txt"
+LITE_BOOTSTRAP_PASSWORD_FILE = PROJECT_ROOT / ".run" / "agentic-call-center-lite-admin.txt"
 
 
 def resolve_bootstrap_password(settings: Settings | None = None) -> tuple[str, bool]:
@@ -63,16 +64,33 @@ def persist_generated_password(
     return target
 
 
+def _migrate_legacy_password_file(legacy: Path, target: Path) -> None:
+    try:
+        if legacy.is_symlink() or not legacy.is_file():
+            return
+        # 用同目录硬链接建立新名称，避免在并发启动时覆盖目标文件。
+        os.link(legacy, target, follow_symlinks=False)
+        legacy.unlink(missing_ok=True)
+    except (FileExistsError, FileNotFoundError):
+        return
+    except (OSError, NotImplementedError):
+        log.warning("seed.legacy_password_file_retained", password_file=str(legacy))
+
+
 async def seed_admin() -> None:
     """初始化管理员账号（幂等；已存在则跳过，不重置密码）"""
     settings = get_settings()
     username = (settings.bootstrap_admin_username or "admin").strip() or "admin"
+    lite = ignore_dotenv()
+    password_file = LITE_BOOTSTRAP_PASSWORD_FILE if lite else BOOTSTRAP_PASSWORD_FILE
 
     async with AsyncSessionLocal() as session:
         exists = (
             await session.execute(select(User).where(User.username == username))
         ).scalar_one_or_none()
         if exists:
+            legacy_name = "lite-web-admin.txt" if lite else "bootstrap-admin.txt"
+            _migrate_legacy_password_file(password_file.with_name(legacy_name), password_file)
             return
 
         password, generated = resolve_bootstrap_password(settings)
@@ -87,7 +105,6 @@ async def seed_admin() -> None:
         await session.commit()
 
     if generated:
-        password_file = LITE_BOOTSTRAP_PASSWORD_FILE if ignore_dotenv() else BOOTSTRAP_PASSWORD_FILE
         path = persist_generated_password(username, password, path=password_file)
         log.warning(
             "seed.admin_created",

@@ -29,8 +29,9 @@ from agentic_call_center.db.models import (
 )
 from agentic_call_center.services import session_service
 from agentic_call_center.services.agent.runner import run_agent_stream
+from agentic_call_center.services.agent.trace import preview
 from agentic_call_center.services.cache import get_cache, qa_cache_key
-from agentic_call_center.services.llm import classify_llm_error, get_llm
+from agentic_call_center.services.llm import ModelCalls, classify_llm_error, get_llm
 from agentic_call_center.services.memory import build_history
 from agentic_call_center.services.rag.fallback import is_business_query, make_general_messages
 from agentic_call_center.services.rag.generation import (
@@ -140,12 +141,34 @@ async def chat_stream(
         first_token_ms = None
         token_usage = None
         persisted = False
+        model_calls = ModelCalls()
+        source = "rag"
+        route = "rag"
+        timings: dict[str, int] = {}
+
+        def execution_for(status: str, latency_ms: int | None = None) -> dict:
+            execution = {
+                "source": source,
+                "status": status,
+                "route": route,
+                "latency_ms": latency_ms if latency_ms is not None else int((time.perf_counter() - t_start) * 1000),
+                "first_token_ms": first_token_ms,
+                "answer_model": model_calls.answer_model,
+                "model_calls": model_calls.records(),
+                **timings,
+            }
+            if (observed_tokens := model_calls.token_usage) is not None:
+                execution["token_usage"] = observed_tokens
+            return execution
+
         try:
             # ⓪ 精确问答缓存：命中直接回放（重复问题零检索零 LLM）
             cache = get_cache()
             cache_key = qa_cache_key(body.query, history, user_id=user.id)
             cached = cache.get(cache_key)
             if cached:
+                source = "cache"
+                route = cached.get("route") or "cache"
                 cached_msg_id = _uuid()
                 yield _sse("meta", {
                     "message_id": cached_msg_id,
@@ -159,9 +182,10 @@ async def chat_stream(
                     yield _sse("citation", entry)
                 # 一次性回放完整回答（对用户表现为"秒回"）
                 yield _sse("token", {"delta": cached["content"]})
+                execution = execution_for("complete")
                 await _persist_message(session.id, cached_msg_id, "assistant",
                                        cached["content"], cached["rewritten_query"],
-                                       cached["citations"], "complete", None)
+                                       cached["citations"], "complete", None, execution=execution)
                 await _persist_citations(cached_msg_id, cached["citations"])
                 latency_ms = int((time.perf_counter() - t_start) * 1000)
                 await _persist_qa_log(user.id, session.id, body.query, cached["rewritten_query"],
@@ -169,11 +193,13 @@ async def chat_stream(
                                       route=cached.get("route") or "cache", tool_count=0)
                 log.info("chat.cache_hit", user_id=user.id, latency_ms=latency_ms)
                 yield _sse("done", {"message_id": cached_msg_id, "hit": True,
-                                    "latency_ms": latency_ms, "cache_hit": True})
+                                    "latency_ms": latency_ms, "cache_hit": True, "execution": execution})
                 return
 
             # ⓪-2 Agent 分支：LangGraph 编排；失败自动降级到原 RAG 链路
             if get_settings().agent_enabled:
+                source = "agent"
+                route = None
                 agent_content = ""
                 agent_ctx: list[dict] = []
                 agent_status = "ok"
@@ -197,6 +223,7 @@ async def chat_stream(
                         message_id=assistant_msg_id,
                         session_id=session.id,
                         user_id=user.id,
+                        model_calls=model_calls,
                     ):
                         name = ev.get("event")
                         data = ev.get("data") or {}
@@ -212,7 +239,8 @@ async def chat_stream(
                         elif name == "done":
                             agent_ctx = data.get("contexts") or []
                             agent_status = data.get("status") or "ok"
-                            agent_route = data.get("route")
+                            agent_route = data.get("route") or agent_route
+                            route = agent_route
                             agent_steps = data.get("steps") or 0
                             agent_rewritten = data.get("rewritten_query") or body.query
                             agent_usage = data.get("usage") or {}
@@ -221,6 +249,9 @@ async def chat_stream(
                         else:
                             if name in ("step", "tool_call", "tool_result"):
                                 agent_trace.append(_trace_entry(name, data))
+                            if name == "step" and data.get("node") == "route":
+                                agent_route = data.get("route")
+                                route = agent_route
                             yield _sse(name, data)
 
                     # 引用列表：编号与最终 Prompt 中的 [n] 一致
@@ -277,6 +308,9 @@ async def chat_stream(
                             msg_status = "fallback"
                         yield _sse("token", {"delta": agent_content})
 
+                    if msg_status == "fallback":
+                        source = "fallback"
+                    execution = execution_for(msg_status, latency_ms)
                     await _persist_message(
                         session.id,
                         assistant_msg_id,
@@ -286,6 +320,7 @@ async def chat_stream(
                         citations_meta,
                         msg_status,
                         None,
+                        execution=execution,
                     )
                     persisted = True
                     await _persist_citations(assistant_msg_id, citations_meta)
@@ -334,27 +369,32 @@ async def chat_stream(
                         "steps": agent_steps,
                         "latency_ms": latency_ms,
                         "first_token_ms": first_token_ms,
+                        "execution": execution,
                     })
                     return
                 except Exception as exc:  # noqa: BLE001
                     log.error("chat.agent_failed", error=str(exc), exc_info=True)
                     if content:
                         # 已经输出部分内容：不重跑，保存 partial
+                        execution = execution_for("partial")
                         await _persist_message(session.id, assistant_msg_id, "assistant",
-                                               content, None, [], "partial", None)
+                                               content, None, [], "partial", None, execution=execution)
                         persisted = True
                         yield _sse("done", {
                             "message_id": assistant_msg_id,
                             "hit": False,
                             "answer_source": "agent_error",
-                            "latency_ms": int((time.perf_counter() - t_start) * 1000),
+                            "latency_ms": execution["latency_ms"],
+                            "execution": execution,
                         })
                         return
                     # 未输出任何内容：清空状态，降级到原 RAG 链路
                     content = ""
                     first_token_ms = None
+                    source = route = "rag"
+                    model_calls.discard_answer()
             # ① 查询改写（多轮指代消解，失败自动回退原问题）
-            rewritten = await rewrite_query(body.query, history)
+            rewritten = await rewrite_query(body.query, history, model_calls=model_calls)
 
             # ② 混合检索 + rerank（同步重计算卸载到线程池，避免阻塞事件循环——压测关键修复）
             t_ret = time.perf_counter()
@@ -363,6 +403,7 @@ async def chat_stream(
             top = await asyncio.to_thread(rerank_top, rewritten, candidates)
             retrieval_ms = int((t_rank - t_ret) * 1000)
             rerank_ms = int((time.perf_counter() - t_rank) * 1000)
+            timings.update(retrieval_ms=retrieval_ms, rerank_ms=rerank_ms)
 
             # ③ 兜底判定：知识库未覆盖 → 智能兜底（业务问题严格拒答 / 闲聊走通用回答）
             if not is_relevant(top):
@@ -370,18 +411,21 @@ async def chat_stream(
 
                 # ③-a 业务问题（商品/参数/价格/售后）→ 严格拒答，不调用 LLM，防编造红线
                 if is_business:
+                    source = "fallback"
                     yield _sse("fallback", {"reason": "no_relevant_doc", "top_score": top[0]["rerank_score"] if top else None})
                     await _persist_qa_log(user.id, session.id, body.query, rewritten,
                                           int((time.perf_counter() - t_start) * 1000), None, 0, hit=0,
                                           route="rag", tool_count=0)
+                    execution = execution_for("fallback")
                     await _persist_message(session.id, assistant_msg_id, "assistant",
-                                           FALLBACK_TEXT, rewritten, [], "fallback", None)
+                                           FALLBACK_TEXT, rewritten, [], "fallback", None, execution=execution)
                     yield _sse("done", {"message_id": assistant_msg_id, "hit": False,
                                         "answer_source": "fallback",
-                                        "latency_ms": int((time.perf_counter() - t_start) * 1000)})
+                                        "latency_ms": execution["latency_ms"], "execution": execution})
                     return
 
                 # ③-b 闲聊/通用问题 → 大模型直接回答（标注非知识库来源，无引用）
+                source = "general"
                 yield _sse("meta", {
                     "message_id": assistant_msg_id,
                     "run_id": run_id,
@@ -396,7 +440,7 @@ async def chat_stream(
                 t_llm = time.perf_counter()
                 state: dict = {}
                 async for kind, delta in _astream_llm(
-                    llm, make_general_messages(body.query, history), stop_event, state
+                    llm, make_general_messages(body.query, history), stop_event, state, model_calls
                 ):
                     if kind == "reasoning":
                         yield _sse("reasoning", {"delta": delta})
@@ -406,6 +450,7 @@ async def chat_stream(
                         content += delta
                         yield _sse("token", {"delta": delta})
                 llm_ms = int((time.perf_counter() - t_llm) * 1000)
+                timings["llm_ms"] = llm_ms
                 token_usage = state.get("tokens")
                 latency_ms = int((time.perf_counter() - t_start) * 1000)
                 # 通用回答若触发"涉商业务不编造"红线（回复即兜底文案）→ 归类为拒答，来源标签更准确
@@ -415,8 +460,12 @@ async def chat_stream(
                     status, answer_source = "partial", "general"
                 else:
                     status, answer_source = "general", "general"
+                if not content and status != "partial":
+                    status, answer_source = "fallback", "fallback"
+                source = answer_source
+                execution = execution_for("complete" if status == "general" else status, latency_ms)
                 await _persist_message(session.id, assistant_msg_id, "assistant",
-                                       content or FALLBACK_TEXT, rewritten, [], status, token_usage)
+                                       content or FALLBACK_TEXT, rewritten, [], status, token_usage, execution=execution)
                 persisted = True
                 await _persist_qa_log(user.id, session.id, body.query, rewritten,
                                       latency_ms, first_token_ms, 0, hit=0,
@@ -424,7 +473,7 @@ async def chat_stream(
                 log.info("chat.general", llm_ms=llm_ms, latency_ms=latency_ms, source=answer_source)
                 yield _sse("done", {"message_id": assistant_msg_id, "hit": False,
                                     "answer_source": answer_source, "latency_ms": latency_ms,
-                                    "first_token_ms": first_token_ms, "llm_ms": llm_ms})
+                                    "first_token_ms": first_token_ms, "llm_ms": llm_ms, "execution": execution})
                 return
 
             # ④ meta + citation 事件（先给引用面板数据）
@@ -458,7 +507,7 @@ async def chat_stream(
             stop_event.clear()
             t_llm = time.perf_counter()
             state = {}
-            async for kind, delta in _astream_llm(llm, messages, stop_event, state):
+            async for kind, delta in _astream_llm(llm, messages, stop_event, state, model_calls):
                 if kind == "reasoning":
                     yield _sse("reasoning", {"delta": delta})
                 else:
@@ -467,6 +516,7 @@ async def chat_stream(
                     content += delta
                     yield _sse("token", {"delta": delta})
             llm_ms = int((time.perf_counter() - t_llm) * 1000)
+            timings["llm_ms"] = llm_ms
             token_usage = state.get("tokens")
 
             # ⑥ 引用解析与回填（[n] 越界剔除）
@@ -477,9 +527,12 @@ async def chat_stream(
 
             # ⑦ 落库：assistant 消息 + 引用快照 + 问答日志
             status = "partial" if stop_event.is_set() else "complete"
+            if not content and status == "complete":
+                source = status = "fallback"
+            execution = execution_for(status, latency_ms)
             await _persist_message(session.id, assistant_msg_id, "assistant",
                                    content or FALLBACK_TEXT, rewritten,
-                                   citations_meta, status, token_usage)
+                                   citations_meta, status, token_usage, execution=execution)
             persisted = True
             await _persist_citations(assistant_msg_id, citations_meta)
             await _persist_qa_log(user.id, session.id, body.query, rewritten,
@@ -503,6 +556,7 @@ async def chat_stream(
                 "first_token_ms": first_token_ms,
                 "llm_ms": llm_ms,
                 "tokens": token_usage,
+                "execution": execution,
             })
         except Exception as exc:  # noqa: BLE001 —— SSE 内异常转 error 事件
             log.error("chat.stream_error", error=str(exc), exc_info=True)
@@ -512,7 +566,7 @@ async def chat_stream(
             # 断连/中断兜底：已生成内容存为 partial（历史可看）
             if not persisted and content:
                 await _persist_message(session.id, assistant_msg_id, "assistant",
-                                       content, None, [], "partial", None)
+                                       content, None, [], "partial", None, execution=execution_for("partial"))
             _end_run(session.id, run_id)
 
     return EventSourceResponse(event_gen(), ping=15)
@@ -594,25 +648,26 @@ async def export_session(
     return {"markdown": "\n".join(lines)}
 
 
-@router.get("/chat/messages/{message_id}/trace", summary="查询消息的 Agent 执行轨迹")
+@router.get("/chat/messages/{message_id}/trace", summary="查询回答的执行轨迹")
 async def get_message_trace(
     message_id: str,
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    """历史消息轨迹回放：返回运行摘要与逐步轨迹，无轨迹时 enabled=false"""
-    await _check_message_owner(db, user.id, message_id)
+    """回放该回答的执行摘要和可用的 Agent 步骤。"""
+    msg = await _check_message_owner(db, user.id, message_id)
     run = (await db.execute(
         select(AgentRun).where(AgentRun.message_id == message_id)
     )).scalar_one_or_none()
     if run is None:
-        return {"enabled": False, "steps": []}
+        return {"enabled": msg.execution is not None, "execution": msg.execution, "steps": []}
 
     rows = (await db.execute(
         select(AgentStep).where(AgentStep.run_id == run.id).order_by(AgentStep.id)
     )).scalars().all()
     return {
         "enabled": True,
+        "execution": msg.execution,
         "run": {
             "id": run.id,
             "route": run.route,
@@ -631,6 +686,7 @@ async def get_message_trace(
                 "args_preview": r.args_preview,
                 "result_preview": r.result_preview,
                 "ok": r.ok,
+                "latency_ms": r.latency_ms,
             }
             for r in rows
         ],
@@ -650,14 +706,17 @@ def _sse(event: str, data: dict) -> dict:
     return {"event": event, "data": json.dumps(data, ensure_ascii=False)}
 
 
-async def _astream_llm(llm, messages, stop_event: asyncio.Event, state: dict):
+async def _astream_llm(llm, messages, stop_event: asyncio.Event, state: dict, model_calls: ModelCalls):
     """
     流式生成（信号量限并发）：产出 ("reasoning"|"token", delta) 二元组。
     usage 写入 state["tokens"]；stop_event 置位即中断生成。
     """
     async with _get_llm_semaphore():
+        call = model_calls.start("answer", llm)
         async for chunk in llm.astream(messages):
-            if stop_event.is_set():
+            stopped = stop_event.is_set()
+            call.observe(chunk, answered=bool(chunk.content) and not stopped)
+            if stopped:
                 break
             reasoning = (chunk.additional_kwargs or {}).get("reasoning_content")
             if reasoning:
@@ -669,13 +728,13 @@ async def _astream_llm(llm, messages, stop_event: asyncio.Event, state: dict):
 
 
 async def _persist_message(session_id, msg_id, role, content, rewritten,
-                           citations, status, token_usage) -> None:
+                           citations, status, token_usage, *, execution: dict | None = None) -> None:
     """落库消息（独立会话，避免长流式期间占用请求会话）"""
     async with AsyncSessionLocal() as db:
         db.add(Message(
             id=msg_id, session_id=session_id, role=role, content=content,
             rewritten_query=rewritten, citations=citations,
-            token_usage=token_usage, status=status,
+            token_usage=token_usage, status=status, execution=execution,
         ))
         await session_service.touch_session(db, session_id)
         await db.commit()
@@ -715,25 +774,29 @@ async def _persist_qa_log(user_id, session_id, query, rewritten,
 
 def _trace_entry(name: str, data: dict) -> dict:
     """把 SSE 事件归一为一条 AgentStep 轨迹（参数/结果均截断，避免敏感信息入库）"""
+    entry = {
+        "step_no": int(data.get("step_no") or 0),
+        "latency_ms": data.get("latency_ms"),
+    }
     if name == "tool_call":
         return {
+            **entry,
             "node": "tool_call",
-            "step_no": int(data.get("step_no") or 0),
             "tool_name": data.get("tool"),
-            "args_preview": (data.get("args_preview") or "")[:500],
+            "args_preview": preview(data.get("args_preview"), 500),
         }
     if name == "tool_result":
         return {
+            **entry,
             "node": "tool_result",
-            "step_no": int(data.get("step_no") or 0),
             "tool_name": data.get("tool"),
-            "ok": 1 if data.get("ok") else 0,
-            "result_preview": (data.get("summary") or "")[:500],
+            "ok": int(data["ok"]) if isinstance(data.get("ok"), bool) else None,
+            "result_preview": preview(data.get("summary"), 500),
         }
     return {
+        **entry,
         "node": data.get("node") or "step",
-        "step_no": int(data.get("step_no") or 0),
-        "ok": 1 if data.get("status") == "ok" else 0,
+        "ok": {"ok": 1, "error": 0, "timeout": 0, "failed": 0}.get(data.get("status")),
         "result_preview": (data.get("label") or "")[:500],
     }
 
@@ -765,6 +828,7 @@ async def _persist_agent_run(*, run_id, message_id, session_id, user_id, route, 
                     args_preview=t.get("args_preview"),
                     result_preview=t.get("result_preview"),
                     ok=t.get("ok"),
+                    latency_ms=t.get("latency_ms"),
                 )
                 for i, t in enumerate(trace)
             ])

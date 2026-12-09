@@ -32,7 +32,7 @@ cd agentic-call-center
 也可通过 `start.bat -LiteWeb` 启动。两个入口都会按需准备依赖。首次启动会创建 SQLite 数据库并导入示例商品、售后资料。此模式使用 BM25 检索和模拟 LLM，无需 MySQL、GPU 或模型 API Key。
 
 - 网页为 <http://127.0.0.1:5173>，API 文档为 <http://127.0.0.1:8000/docs>。
-- 首次登录使用 `.run/lite-web-admin.txt` 中的账号和初始密码，并按页面提示修改密码。
+- 首次登录使用 `.run/agentic-call-center-lite-admin.txt` 中的账号和初始密码，并按页面提示修改密码。
 - 可试问「星河 X5 智能手机多少钱？」。示例订单属于首次创建的管理员账号，管理员可试问「订单 ORD-20260905-0001 到哪了？」。
 - `.\stop.ps1` 停止服务，运行日志位于 `.run/`。如端口已被占用，可用 `.\start.ps1 -LiteWeb -FrontendPort 15173 -BackendPort 18000`。
 
@@ -53,6 +53,8 @@ cd agentic-call-center
 uv pip install --python .\.venv\Scripts\python.exe -r requirements/ai.txt
 .\start.ps1
 ```
+
+开发模式未配置 `BOOTSTRAP_ADMIN_PASSWORD` 时，首次启动生成的凭据位于 `.run/agentic-call-center-admin.txt`。首次登录时按页面提示修改密码。
 
 ## Docker 启动
 
