@@ -1,6 +1,7 @@
 param(
     [switch]$Lite,
     [switch]$LiteWeb,
+    [ValidateSet('Auto', 'Mirror', 'Proxy', 'Official')][string]$DownloadRoute,
     [int]$BackendPort,
     [int]$FrontendPort
 )

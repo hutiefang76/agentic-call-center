@@ -1,6 +1,7 @@
 param(
     [switch]$Lite,
     [switch]$LiteWeb,
+    [ValidateSet('Auto', 'Mirror', 'Proxy', 'Official')][string]$DownloadRoute,
     [ValidateRange(1, 65535)][int]$BackendPort = 8000,
     [ValidateRange(1, 65535)][int]$FrontendPort = 5173
 )
@@ -13,6 +14,8 @@ $frontendPath = Join-Path $projectRoot 'frontend'
 $pythonPath = Join-Path $projectRoot '.venv\Scripts\python.exe'
 $runPath = Join-Path $projectRoot '.run'
 $setupPath = Join-Path $PSScriptRoot 'setup.ps1'
+$setupArgs = @{}
+if ($DownloadRoute) { $setupArgs['DownloadRoute'] = $DownloadRoute }
 
 function Invoke-BackendCommand {
     & $pythonPath @args
@@ -64,7 +67,7 @@ function Wait-WebProcess($Process, [string]$Name, [string]$Url, [int]$TimeoutSec
 
 if ($Lite -and $LiteWeb) { throw 'Choose either -Lite or -LiteWeb.' }
 if ($Lite) {
-    & $setupPath -BackendOnly
+    & $setupPath @setupArgs -BackendOnly
     Invoke-BackendCommand -X utf8 (Join-Path $toolsPath 'demo.py')
     return
 }
@@ -130,8 +133,12 @@ try {
     }
     Assert-PortAvailable $BackendPort
     Assert-PortAvailable $FrontendPort
-    & $setupPath
-    $nodePath = (Get-Command node.exe -CommandType Application -ErrorAction Stop | Select-Object -First 1).Source
+    $bootstrap = & $setupPath @setupArgs -PassThru
+    $nodePath = $bootstrap.NodePath
+    if (-not $nodePath -or -not (Test-Path -LiteralPath $nodePath -PathType Leaf)) {
+        throw 'Dependency setup did not provide a usable Node.js executable.'
+    }
+    $launchEnvironment['Path'] = (Split-Path $nodePath -Parent) + ';' + $env:Path
     $needsSeed = $LiteWeb -and (
         -not (Test-Path -LiteralPath $databasePath) -or -not (Test-Path -LiteralPath $seedReceipt)
     )

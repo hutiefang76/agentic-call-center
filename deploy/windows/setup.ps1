@@ -1,4 +1,8 @@
-param([switch]$BackendOnly)
+param(
+    [switch]$BackendOnly,
+    [ValidateSet('Auto', 'Mirror', 'Proxy', 'Official')][string]$DownloadRoute,
+    [switch]$PassThru
+)
 
 $ErrorActionPreference = 'Stop'
 $projectRoot = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..\..')).Path
@@ -7,6 +11,10 @@ $venvPath = Join-Path $projectRoot '.venv'
 $pythonPath = Join-Path $venvPath 'Scripts\python.exe'
 $requirementsLock = Join-Path $projectRoot 'requirements\base.lock'
 $frontendPath = Join-Path $projectRoot 'frontend'
+$vitePath = Join-Path $frontendPath 'node_modules\vite\bin\vite.js'
+$uvCache = Join-Path $runtimePath 'uv-cache'
+
+. (Join-Path $PSScriptRoot 'toolchain.ps1')
 
 $pythonProbe = @'
 import importlib
@@ -75,7 +83,7 @@ try {
 function Invoke-CheckedCommand([string]$Executable, [string[]]$CommandArgs, [string]$Action) {
     # Windows PowerShell 5.1 native tools may write successful status messages to stderr.
     $ErrorActionPreference = 'Continue'
-    & $Executable @CommandArgs
+    & $Executable @CommandArgs | Out-Host
     if ($LASTEXITCODE -ne 0) {
         throw "$Action failed (exit code $LASTEXITCODE)."
     }
@@ -99,30 +107,29 @@ function Get-BackendState {
     return $LASTEXITCODE
 }
 
-function Install-Backend {
-    $state = Get-BackendState
-    if ($state -eq 0) { return }
-    if ($state -eq 13) {
-        throw 'The existing .venv uses the wrong Python version. Move it aside to preserve its packages, then rerun setup to create a Python 3.12 environment.'
-    }
-
-    Assert-LocalDirectory $venvPath
+function Get-AvailableUvPath {
     $uv = Get-Command uv.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
-    if (-not $uv) {
-        throw 'uv is required to prepare the Python environment. Install Astral uv and put uv.exe on PATH, then rerun setup.'
-    }
-    $uvCache = Join-Path $runtimePath 'uv-cache'
+    if ($uv) { return $uv.Source }
+    Get-LocalBootstrapTool -Name uv -RuntimePath $runtimePath
+}
+
+function Test-AvailablePython312([string]$UvPath) {
+    if (-not $UvPath) { return $false }
+    Assert-LocalDirectory $uvCache
+    $ErrorActionPreference = 'Continue'
+    & $UvPath --cache-dir $uvCache python find --system --no-python-downloads 3.12 2>$null | Out-Null
+    return $LASTEXITCODE -eq 0
+}
+
+function Install-Backend([int]$State, [string]$UvPath, $Plan) {
+    Assert-LocalDirectory $venvPath
     Assert-LocalDirectory $uvCache
     $uvArgs = @('--cache-dir', $uvCache)
-    if ($state -notin 11, 12) {
-        $ErrorActionPreference = 'Continue'
-        & $uv.Source @uvArgs python find --system --no-python-downloads 3.12 2>$null | Out-Null
-        $pythonFound = $LASTEXITCODE -eq 0
-        $ErrorActionPreference = 'Stop'
+    if ($State -notin 11, 12) {
         $previousInstallDir = $env:UV_PYTHON_INSTALL_DIR
         try {
             $venvArgs = @('venv', '--allow-existing', '--relocatable', '--python', '3.12', $venvPath)
-            if ($pythonFound) {
+            if (Test-AvailablePython312 $UvPath) {
                 $venvArgs += '--no-python-downloads'
             } else {
                 $managedPythonPath = Join-Path $runtimePath 'python'
@@ -130,55 +137,68 @@ function Install-Backend {
                 $env:UV_PYTHON_INSTALL_DIR = $managedPythonPath
             }
             Write-Host 'Preparing the project Python 3.12 environment.'
-            Invoke-CheckedCommand $uv.Source ($uvArgs + $venvArgs) 'Python environment creation'
+            Invoke-CheckedCommand $UvPath ($uvArgs + $venvArgs) 'Python environment creation'
         } finally {
             $env:UV_PYTHON_INSTALL_DIR = $previousInstallDir
         }
     }
 
     Write-Host 'Installing the locked Python dependencies.'
-    $installArgs = $uvArgs + @('pip', 'install', '--python', $pythonPath, '-r', $requirementsLock)
-    if ($state -eq 12) {
+    $installArgs = $uvArgs + @(
+        'pip', 'install', '--python', $pythonPath, '--default-index', $Plan.PythonIndex, '-r', $requirementsLock
+    )
+    if ($State -eq 12) {
         $installArgs += '--reinstall'
     }
-    Invoke-CheckedCommand $uv.Source $installArgs 'Backend dependency installation'
+    Invoke-CheckedCommand $UvPath $installArgs 'Backend dependency installation'
     $state = Get-BackendState
     if ($state -ne 0) {
         throw "Backend dependencies could not be verified (check code $state)."
     }
 }
 
-function Get-SupportedNodePath {
-    $node = Get-Command node.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
-    if (-not $node) {
-        throw 'Install Node.js 20.19+ in the 20.x series, or Node.js 22.12+, and put node.exe on PATH to prepare the frontend.'
-    }
-    $reportedVersion = & $node.Source --version
+function Test-SupportedNode([string]$NodePath) {
+    if (-not $NodePath) { return $false }
+    $ErrorActionPreference = 'Continue'
+    $reportedVersion = & $NodePath --version 2>$null
     [version]$nodeVersion = $null
     if ($LASTEXITCODE -ne 0 -or
         -not [version]::TryParse(([string]$reportedVersion).TrimStart('v'), [ref]$nodeVersion) -or
         ($nodeVersion -lt [version]'20.19.0') -or
         ($nodeVersion.Major -ge 21 -and $nodeVersion -lt [version]'22.12.0')) {
-        throw 'This project requires Node.js 20.19+ in the 20.x series, or Node.js 22.12+.'
+        return $false
     }
-    return $node.Source
+    return $true
 }
 
-function Test-FrontendDependencies([string]$NodePath, [string]$VitePath) {
-    if (-not (Test-Path -LiteralPath $VitePath -PathType Leaf)) { return $false }
+function Get-SupportedNodePath {
+    $node = Get-Command node.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($node -and (Test-SupportedNode $node.Source)) { return $node.Source }
+    $localNode = Get-LocalBootstrapTool -Name node -RuntimePath $runtimePath
+    if (Test-SupportedNode $localNode) { return $localNode }
+}
+
+function Get-NpmPath([string]$NodePath) {
+    $bundled = Join-Path (Split-Path $NodePath -Parent) 'npm.cmd'
+    if (Test-Path -LiteralPath $bundled -PathType Leaf) { return $bundled }
+    $npm = Get-Command npm.cmd -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($npm) { return $npm.Source }
+}
+
+function Test-FrontendDependencies([string]$NodePath) {
+    if (-not $NodePath -or -not (Test-Path -LiteralPath $vitePath -PathType Leaf)) { return $false }
     $ErrorActionPreference = 'Continue'
     $nodeProbe | & $NodePath - $frontendPath 2>$null | Out-Null
     if ($LASTEXITCODE -ne 0) { return $false }
-    & $NodePath $VitePath --version 2>$null | Out-Null
+    & $NodePath $vitePath --version 2>$null | Out-Null
     return $LASTEXITCODE -eq 0
 }
 
-function Install-Frontend([string]$NodePath) {
-    $vitePath = Join-Path $frontendPath 'node_modules\vite\bin\vite.js'
-    if (Test-FrontendDependencies $NodePath $vitePath) { return }
+function Install-Frontend([string]$NodePath, $Plan) {
+    if (Test-FrontendDependencies $NodePath) { return }
 
     Assert-LocalDirectory (Join-Path $frontendPath 'node_modules')
-    $npm = Get-Command npm.cmd -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+    $npm = Get-NpmPath $NodePath
     if (-not $npm) {
         throw 'npm.cmd is required to install the frontend dependencies. Confirm that npm is installed with Node.js and on PATH.'
     }
@@ -186,17 +206,21 @@ function Install-Frontend([string]$NodePath) {
     $npmCache = Join-Path $runtimePath 'npm-cache'
     Assert-LocalDirectory $npmCache
     $previousNpmCache = $env:npm_config_cache
+    $previousPath = $env:Path
     Push-Location -LiteralPath $frontendPath
     try {
         $env:npm_config_cache = $npmCache
-        Invoke-CheckedCommand $npm.Source @(
-            'ci', '--include=dev', '--include=optional', '--no-audit', '--no-fund'
+        $env:Path = (Split-Path $NodePath -Parent) + ';' + $previousPath
+        Invoke-CheckedCommand $npm @(
+            'ci', '--include=dev', '--include=optional', '--no-audit', '--no-fund',
+            '--registry', $Plan.NpmRegistry, '--replace-registry-host=npmjs'
         ) 'Frontend dependency installation'
     } finally {
+        $env:Path = $previousPath
         $env:npm_config_cache = $previousNpmCache
         Pop-Location
     }
-    if (-not (Test-FrontendDependencies $NodePath $vitePath)) {
+    if (-not (Test-FrontendDependencies $NodePath)) {
         throw 'Frontend dependencies could not be verified after npm ci.'
     }
 }
@@ -215,9 +239,62 @@ try {
     throw 'Another dependency setup is already running for this project. Retry setup after it finishes.'
 }
 try {
-    if (-not $BackendOnly) { $nodePath = Get-SupportedNodePath }
-    Install-Backend
-    if (-not $BackendOnly) { Install-Frontend $nodePath }
+    $backendState = Get-BackendState
+    if ($backendState -eq 13) {
+        throw 'The existing .venv uses the wrong Python version. Move it aside to preserve its packages, then rerun setup to create a Python 3.12 environment.'
+    }
+    $tools = @{ Uv = $null; Node = $null }
+    $items = @()
+    if ($backendState -ne 0) {
+        $tools.Uv = Get-AvailableUvPath
+        if (-not $tools.Uv) { $items += 'Astral uv (about 16-20 MiB)' }
+        if ($backendState -notin 11, 12 -and -not (Test-AvailablePython312 $tools.Uv)) {
+            $items += 'Python 3.12 runtime if needed (about 30-50 MiB)'
+        }
+        $items += 'Locked Python packages (about 80-180 MiB)'
+    }
+
+    $frontendReady = $false
+    if (-not $BackendOnly) {
+        $tools.Node = Get-SupportedNodePath
+        $frontendReady = Test-FrontendDependencies $tools.Node
+        if (-not $frontendReady) {
+            if (-not $tools.Node -or -not (Get-NpmPath $tools.Node)) {
+                $tools.Node = Get-LocalBootstrapTool -Name node -RuntimePath $runtimePath
+                if (-not (Test-SupportedNode $tools.Node) -or -not (Get-NpmPath $tools.Node)) {
+                    $tools.Node = $null
+                    $items += 'Node.js and npm (about 35-40 MiB)'
+                }
+            }
+            $items += 'Locked npm packages if needed (about 40-120 MiB)'
+        }
+    }
+
+    if ($items.Count -gt 0) {
+        . (Join-Path $PSScriptRoot 'download-policy.ps1')
+        $route = if ($DownloadRoute) { $DownloadRoute } elseif ($env:AGENTIC_DOWNLOAD_ROUTE) {
+            $env:AGENTIC_DOWNLOAD_ROUTE
+        } else { 'Auto' }
+        $plan = Get-DependencyDownloadPlan -Route $route -Items $items
+        Invoke-DependencyDownload -Plan $plan -Action {
+            if ($backendState -ne 0) {
+                if (-not $tools.Uv) {
+                    $tools.Uv = Install-ProjectTool -Name uv -RuntimePath $runtimePath -Plan $plan
+                }
+                Install-Backend $backendState $tools.Uv $plan
+            }
+            if (-not $BackendOnly -and -not $frontendReady) {
+                if (-not $tools.Node) {
+                    $tools.Node = Install-ProjectTool -Name node -RuntimePath $runtimePath -Plan $plan
+                }
+                Install-Frontend $tools.Node $plan
+            }
+        }
+    }
+
+    if ($PassThru -and -not $BackendOnly) {
+        [pscustomobject]@{ NodePath = $tools.Node }
+    }
 } finally {
     $setupLock.Dispose()
 }
