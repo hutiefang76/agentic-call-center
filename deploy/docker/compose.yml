@@ -12,7 +12,7 @@ services:
     ports:
       - "8000:8000"
     volumes:
-      - backend_data:/app/backend/data
+      - backend_data:/app/data/runtime
       - run_data:/app/.run
     restart: unless-stopped
     healthcheck:

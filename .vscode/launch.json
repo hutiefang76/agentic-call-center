@@ -1,0 +1,24 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Agentic Call Center: Debug Lite CLI",
+      "type": "debugpy",
+      "request": "launch",
+      "program": "${workspaceFolder}/tools/demo.py",
+      "python": "${workspaceFolder}/.venv/Scripts/python.exe",
+      "cwd": "${workspaceFolder}",
+      "console": "integratedTerminal",
+      "preLaunchTask": "Agentic Call Center: Prepare backend dependencies",
+      "envFile": "",
+      "env": {
+        "APP_ENV": "dev",
+        "AGENTIC_CALL_CENTER_IGNORE_DOTENV": "1",
+        "RERANK_PROVIDER": "none",
+        "LANGSMITH_TRACING": "false",
+        "LANGCHAIN_TRACING_V2": "false",
+        "AGENT_ALLOW_WRITE_TOOLS": "false"
+      }
+    }
+  ]
+}

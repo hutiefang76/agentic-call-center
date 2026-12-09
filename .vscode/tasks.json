@@ -1,0 +1,63 @@
+{
+  "version": "2.0.0",
+  "options": {
+    "cwd": "${workspaceFolder}"
+  },
+  "tasks": [
+    {
+      "label": "Agentic Call Center: Prepare dependencies",
+      "type": "process",
+      "command": "powershell.exe",
+      "args": [
+        "-NoProfile",
+        "-ExecutionPolicy",
+        "Bypass",
+        "-File",
+        "${workspaceFolder}/deploy/windows/setup.ps1"
+      ],
+      "problemMatcher": []
+    },
+    {
+      "label": "Agentic Call Center: Prepare backend dependencies",
+      "type": "process",
+      "command": "powershell.exe",
+      "args": [
+        "-NoProfile",
+        "-ExecutionPolicy",
+        "Bypass",
+        "-File",
+        "${workspaceFolder}/deploy/windows/setup.ps1",
+        "-BackendOnly"
+      ],
+      "problemMatcher": [],
+      "hide": true
+    },
+    {
+      "label": "Agentic Call Center: Start Lite Web",
+      "type": "process",
+      "command": "powershell.exe",
+      "args": [
+        "-NoProfile",
+        "-ExecutionPolicy",
+        "Bypass",
+        "-File",
+        "${workspaceFolder}/start.ps1",
+        "-LiteWeb"
+      ],
+      "problemMatcher": []
+    },
+    {
+      "label": "Agentic Call Center: Stop",
+      "type": "process",
+      "command": "powershell.exe",
+      "args": [
+        "-NoProfile",
+        "-ExecutionPolicy",
+        "Bypass",
+        "-File",
+        "${workspaceFolder}/stop.ps1"
+      ],
+      "problemMatcher": []
+    }
+  ]
+}

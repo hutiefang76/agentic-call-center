@@ -7,10 +7,12 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $projectRoot = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..\..')).Path
-$backendPath = Join-Path $projectRoot 'backend'
+$sourcePath = Join-Path $projectRoot 'src'
+$toolsPath = Join-Path $projectRoot 'tools'
 $frontendPath = Join-Path $projectRoot 'frontend'
 $pythonPath = Join-Path $projectRoot '.venv\Scripts\python.exe'
 $runPath = Join-Path $projectRoot '.run'
+$setupPath = Join-Path $PSScriptRoot 'setup.ps1'
 
 function Invoke-BackendCommand {
     & $pythonPath @args
@@ -61,11 +63,9 @@ function Wait-WebProcess($Process, [string]$Name, [string]$Url, [int]$TimeoutSec
 }
 
 if ($Lite -and $LiteWeb) { throw 'Choose either -Lite or -LiteWeb.' }
-if (-not (Test-Path -LiteralPath $pythonPath -PathType Leaf)) {
-    throw 'The .venv Python environment is missing. See the setup steps in README.md.'
-}
 if ($Lite) {
-    Invoke-BackendCommand -X utf8 (Join-Path $backendPath 'tools\demo.py')
+    & $setupPath -BackendOnly
+    Invoke-BackendCommand -X utf8 (Join-Path $toolsPath 'demo.py')
     return
 }
 
@@ -75,10 +75,6 @@ if (-not $LiteWeb -and
     -not (Test-Path -LiteralPath (Join-Path $projectRoot 'config\env\.env') -PathType Leaf) -and
     -not (Test-Path -LiteralPath (Join-Path $projectRoot '.env') -PathType Leaf)) {
     throw 'Create deploy/windows/.env from deploy/windows/.env.example for the full stack, or use -LiteWeb.'
-}
-$nodePath = (Get-Command node.exe -ErrorAction Stop).Source
-if (-not (Test-Path -LiteralPath (Join-Path $frontendPath 'node_modules\vite\bin\vite.js') -PathType Leaf)) {
-    throw 'Frontend dependencies are missing. Run npm ci in frontend/.'
 }
 if ($BackendPort -eq $FrontendPort) { throw 'Backend and frontend ports must be different.' }
 New-Item -ItemType Directory -Force -Path $runPath | Out-Null
@@ -92,7 +88,7 @@ $launchEnvironment = @{
 }
 
 if ($LiteWeb) {
-    $dataPath = Join-Path $backendPath 'data'
+    $dataPath = Join-Path $projectRoot 'data\runtime'
     New-Item -ItemType Directory -Force -Path $dataPath | Out-Null
     $databasePath = Join-Path $dataPath 'lite-web.db'
     $seedReceipt = Join-Path $runPath 'lite-web.seeded'
@@ -134,6 +130,8 @@ try {
     }
     Assert-PortAvailable $BackendPort
     Assert-PortAvailable $FrontendPort
+    & $setupPath
+    $nodePath = (Get-Command node.exe -CommandType Application -ErrorAction Stop | Select-Object -First 1).Source
     $needsSeed = $LiteWeb -and (
         -not (Test-Path -LiteralPath $databasePath) -or -not (Test-Path -LiteralPath $seedReceipt)
     )
@@ -141,13 +139,13 @@ try {
         $originalEnvironment[$item.Key] = [Environment]::GetEnvironmentVariable($item.Key)
         [Environment]::SetEnvironmentVariable($item.Key, $item.Value)
     }
-    Invoke-BackendCommand -m alembic -c (Join-Path $backendPath 'migrations\alembic.ini') upgrade head
+    Invoke-BackendCommand -m alembic -c (Join-Path $projectRoot 'migrations\alembic.ini') upgrade head
     if ($LiteWeb -and $needsSeed) {
-        Invoke-BackendCommand (Join-Path $backendPath 'tools\seed_demo.py') --missing-only
+        Invoke-BackendCommand (Join-Path $toolsPath 'seed_demo.py') --missing-only
         New-Item -ItemType File -Force -Path $seedReceipt | Out-Null
     }
     $startedWeb = $true
-    $backendProcess = Start-WebProcess 'backend' $pythonPath $backendPath @(
+    $backendProcess = Start-WebProcess 'backend' $pythonPath $sourcePath @(
         '-m', 'uvicorn', 'agentic_call_center.main:app', '--host', '127.0.0.1', '--port', "$BackendPort"
     )
     $frontendProcess = Start-WebProcess 'frontend' $nodePath $frontendPath @(

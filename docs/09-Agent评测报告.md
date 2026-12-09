@@ -1,8 +1,8 @@
-# 上游 Agent 评测报告（历史快照）
+# Agent 评测报告（历史快照）
 
-> 下列结果来自上游在 2026-11-10 运行的样例评测。Agentic 呼叫中心的本地结果以实际运行输出为准。
+> 下列结果记录 2026-11-10 的样例评测，适用的模型和检索配置见下文。
 
-- 数据集版本：`cases-48/products-72/sha-7255d6a1`
+- 样例集：`cases-48/products-72`
 - 评测时间：2026-11-10 16:38:00
 - 模型：`qwen3.8-flash`（mock_llm=False）
 - 检索模式：`hybrid` / embedding=`local` / rerank=`local`
@@ -46,9 +46,8 @@
 
 ## 4. 说明与局限
 
-- 数据：`sample_data/demo_catalog`（72 商品）+ `sample_data/agent_cases.jsonl`（48 条）
-- 在项目根目录运行 `python backend/evaluation/eval_agent.py --out artifacts/agent_eval.md`。配置 Lite 模式后可离线运行。
-- 上游评测快照记录了模型、运行环境、执行日期和逐条结果。[查看评测数据](agent_eval_results.json)
-- 局限 1：上游自建评测集只有 48 条用例，迭代期间调整过路由规则，存在过拟合风险。
+- 样例数据位于 `data/samples/demo_catalog/`（72 个商品）和 `data/samples/agent_cases.jsonl`（48 条用例）。
+- 在项目根目录运行 `python evaluation/eval_agent.py --out artifacts/agent_eval.md`。配置 Lite 模式后可离线运行。
+- 局限 1：评测集包含 48 条样例用例。迭代期间调整过路由规则，存在过拟合风险。
 - 局限 2：任务完成基于关键词/路由/工具精确匹配，非人工逐条评分
 - 局限 3：单一模型、单次运行，未做多模型对比与方差统计

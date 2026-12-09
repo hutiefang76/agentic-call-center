@@ -1,12 +1,12 @@
-# 上游 Agent 评测报告 v2（历史快照）
+# Agent 评测报告 v2（历史快照）
 
-> 上游在同一组样例上重复比较了 Agent 与纯 RAG 链路。Agentic 呼叫中心的本地结果以实际运行输出为准。[查看上游评测数据](agent_eval_v2.json)
+> 本报告记录 2026-12-08 在同一组样例上重复比较 Agent 与纯 RAG 链路的结果。[查看评测数据](agent_eval_v2.json)
 
 - 生成时间：2026-12-08 14:21:19
 - 模型：`qwen3.8-flash`（mock=False）
 - 检索：`bm25` / embedding=`none` / rerank=`none`
 - 数据集：`cases-48/products-72/sha-0c81b1bf`，48 条，runs=3，split=all
-- 上游运行方案：`agent`、`rag_fast`
+- 运行方案：`agent`、`rag_fast`
 - 质量指标说明：引用精度/覆盖率、句子支持度、关键词召回、答案相关性均为**词法代理**，不是 LLM-as-judge；chitchat/拒答不计入质量均值。
 
 ## 1. 多臂结果
@@ -50,10 +50,10 @@
 
 ```bash
 # 配置 Lite 模式后运行，无需模型 API Key
-python backend/evaluation/eval_suite.py --arms agent,rag_fast --runs 1 --limit 6 --out artifacts/agent_eval_v2_lite.md --json-out artifacts/agent_eval_v2_lite.json
+python evaluation/eval_suite.py --arms 'agent,rag_fast' --runs 1 --limit 6 --out artifacts/agent_eval_v2_lite.md --json-out artifacts/agent_eval_v2_lite.json
 
 # 使用真实 LLM，逐一比较两种方案，各运行 3 次
-python backend/evaluation/eval_suite.py --arms agent,rag_fast --runs 3 --split all --out artifacts/agent_eval_v2.md --json-out artifacts/agent_eval_v2.json
+python evaluation/eval_suite.py --arms 'agent,rag_fast' --runs 3 --split all --out artifacts/agent_eval_v2.md --json-out artifacts/agent_eval_v2.json
 ```
 
 > dev/holdout 按 case id 的 sha256 固定划分；holdout 不参与日常调参。

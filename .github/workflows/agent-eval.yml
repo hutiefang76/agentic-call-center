@@ -51,22 +51,22 @@ jobs:
           python-version: "3.12"
           cache: pip
           cache-dependency-path: |
-            backend/requirements.txt
-            backend/requirements.lock
+            requirements/base.txt
+            requirements/base.lock
 
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install -r backend/requirements.lock
+          pip install -r requirements/base.lock
 
       - name: Install AI dependencies (hybrid only)
         if: inputs.retrieval_mode == 'hybrid'
-        run: pip install -r backend/requirements-ai.txt
+        run: pip install -r requirements/ai.txt
 
       - name: Seed demo catalog
         run: |
-          python -m alembic -c backend/migrations/alembic.ini upgrade head
-          python backend/tools/seed_demo.py
+          python -m alembic -c migrations/alembic.ini upgrade head
+          python tools/seed_demo.py
 
       - name: Run agent eval
         run: |
@@ -74,7 +74,7 @@ jobs:
             echo "Evaluation limit must be an integer from 1 to 48." >&2
             exit 1
           fi
-          python backend/evaluation/eval_agent.py \
+          python evaluation/eval_agent.py \
             --limit "$EVAL_LIMIT" \
             --out artifacts/agent_eval.md
 
