@@ -120,13 +120,19 @@ jobs:
           curl -fsS http://localhost:8080/ >/dev/null
           curl -fsS http://localhost:8080/api/v1/health | python3 -c 'import json, sys; assert json.load(sys.stdin)["status"] == "ok"'
 
+      - name: Compose MySQL migration smoke
+        run: |
+          docker compose down -v
+          docker compose -f deploy/docker/compose.yml -f deploy/docker/compose.mysql.yml up -d --no-build --wait --wait-timeout 150
+          curl -fsS http://localhost:8080/api/v1/health | python3 -c 'import json, sys; assert json.load(sys.stdin)["db"] == "ok"'
+
       - name: Compose logs
         if: always()
-        run: docker compose logs --no-color
+        run: docker compose -f deploy/docker/compose.yml -f deploy/docker/compose.mysql.yml logs --no-color
 
       - name: Compose down
         if: always()
-        run: docker compose down -v
+        run: docker compose -f deploy/docker/compose.yml -f deploy/docker/compose.mysql.yml down -v
 
   frontend:
     name: Frontend (build)
