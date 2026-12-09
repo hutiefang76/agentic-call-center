@@ -17,17 +17,23 @@ CATALOG = [
 ]
 
 
-def test_dotenv_uses_deploy_then_previous_paths_and_lite_ignores_all(tmp_path, monkeypatch):
-    sources = [
-        ("ENV_FILE", tmp_path / "deploy" / "env" / ".env", "deploy-env"),
-        ("PREVIOUS_ENV_FILE", tmp_path / "config" / "env" / ".env", "config-env"),
-        ("LEGACY_ENV_FILE", tmp_path / ".env", "root-env"),
+def test_dotenv_uses_windows_then_previous_paths_and_lite_ignores_all(tmp_path, monkeypatch):
+    expected = [
+        ("deploy/windows/.env", "windows-env"),
+        ("deploy/env/.env", "deploy-env"),
+        ("config/env/.env", "config-env"),
+        (".env", "root-env"),
     ]
+    assert (config.ENV_FILE, *config.FALLBACK_ENV_FILES) == tuple(
+        config.PROJECT_ROOT / relative_path for relative_path, _ in expected
+    )
+    sources = [(tmp_path / relative_path, value) for relative_path, value in expected]
+    monkeypatch.setattr(config, "ENV_FILE", sources[0][0])
+    monkeypatch.setattr(config, "FALLBACK_ENV_FILES", tuple(path for path, _ in sources[1:]))
     monkeypatch.delenv("LANGSMITH_PROJECT", raising=False)
-    for name, path, value in sources:
+    for path, value in sources:
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(f"LANGSMITH_PROJECT={value}\n", encoding="utf-8")
-        monkeypatch.setattr(config, name, path)
 
     try:
         monkeypatch.setenv("AGENTIC_CALL_CENTER_IGNORE_DOTENV", "1")
@@ -35,7 +41,7 @@ def test_dotenv_uses_deploy_then_previous_paths_and_lite_ignores_all(tmp_path, m
         assert config.get_settings().langsmith_project == "agentic-call-center"
 
         monkeypatch.delenv("AGENTIC_CALL_CENTER_IGNORE_DOTENV")
-        for _, path, value in sources:
+        for path, value in sources:
             config.get_settings.cache_clear()
             assert config.get_settings().langsmith_project == value
             path.unlink()

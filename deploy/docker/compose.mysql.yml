@@ -1,5 +1,5 @@
 # MySQL 完整栈覆盖文件：
-#   docker compose --env-file deploy/env/.env.docker -f deploy/docker/compose.yml -f deploy/docker/compose.mysql.yml up --build
+#   docker compose --env-file deploy/docker/.env -f deploy/docker/compose.yml -f deploy/docker/compose.mysql.yml up --build
 services:
   mysql:
     image: mysql:8.4

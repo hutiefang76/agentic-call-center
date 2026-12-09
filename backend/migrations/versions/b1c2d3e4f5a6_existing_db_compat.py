@@ -27,8 +27,8 @@ def upgrade() -> None:
     """兼容已存在的旧库：只补缺失列，不重建表。
 
     旧库接入方式：
-        python -m alembic -c deploy/alembic.ini stamp a269dc6291ef
-        python -m alembic -c deploy/alembic.ini upgrade head
+        python -m alembic -c backend/migrations/alembic.ini stamp a269dc6291ef
+        python -m alembic -c backend/migrations/alembic.ini upgrade head
     """
     bind = op.get_bind()
     tables = _tables(bind)

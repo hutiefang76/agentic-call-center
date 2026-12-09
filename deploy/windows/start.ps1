@@ -10,7 +10,6 @@ $projectRoot = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..\..')).Pat
 $backendPath = Join-Path $projectRoot 'backend'
 $frontendPath = Join-Path $projectRoot 'frontend'
 $pythonPath = Join-Path $projectRoot '.venv\Scripts\python.exe'
-$deployPath = Join-Path $projectRoot 'deploy'
 $runPath = Join-Path $projectRoot '.run'
 
 function Invoke-BackendCommand {
@@ -71,10 +70,11 @@ if ($Lite) {
 }
 
 if (-not $LiteWeb -and
-    -not (Test-Path -LiteralPath (Join-Path $deployPath 'env\.env') -PathType Leaf) -and
+    -not (Test-Path -LiteralPath (Join-Path $PSScriptRoot '.env') -PathType Leaf) -and
+    -not (Test-Path -LiteralPath (Join-Path $projectRoot 'deploy\env\.env') -PathType Leaf) -and
     -not (Test-Path -LiteralPath (Join-Path $projectRoot 'config\env\.env') -PathType Leaf) -and
     -not (Test-Path -LiteralPath (Join-Path $projectRoot '.env') -PathType Leaf)) {
-    throw 'Create deploy/env/.env from deploy/env/.env.example for the full stack, or use -LiteWeb.'
+    throw 'Create deploy/windows/.env from deploy/windows/.env.example for the full stack, or use -LiteWeb.'
 }
 $nodePath = (Get-Command node.exe -ErrorAction Stop).Source
 if (-not (Test-Path -LiteralPath (Join-Path $frontendPath 'node_modules\vite\bin\vite.js') -PathType Leaf)) {
@@ -141,9 +141,9 @@ try {
         $originalEnvironment[$item.Key] = [Environment]::GetEnvironmentVariable($item.Key)
         [Environment]::SetEnvironmentVariable($item.Key, $item.Value)
     }
-    Invoke-BackendCommand -m alembic -c (Join-Path $deployPath 'alembic.ini') upgrade head
+    Invoke-BackendCommand -m alembic -c (Join-Path $backendPath 'migrations\alembic.ini') upgrade head
     if ($LiteWeb -and $needsSeed) {
-        Invoke-BackendCommand (Join-Path $deployPath 'ops\seed_demo.py') --missing-only
+        Invoke-BackendCommand (Join-Path $backendPath 'tools\seed_demo.py') --missing-only
         New-Item -ItemType File -Force -Path $seedReceipt | Out-Null
     }
     $startedWeb = $true

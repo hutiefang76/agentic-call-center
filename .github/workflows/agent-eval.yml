@@ -65,8 +65,8 @@ jobs:
 
       - name: Seed demo catalog
         run: |
-          python -m alembic -c deploy/alembic.ini upgrade head
-          python deploy/ops/seed_demo.py
+          python -m alembic -c backend/migrations/alembic.ini upgrade head
+          python backend/tools/seed_demo.py
 
       - name: Run agent eval
         run: |

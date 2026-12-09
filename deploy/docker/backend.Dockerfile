@@ -14,10 +14,9 @@ RUN python -m pip install --upgrade pip \
     && if [ "$INSTALL_AI" = "true" ]; then pip install -r backend/requirements-ai.txt; fi
 
 COPY LICENSE ./
-COPY deploy/alembic.ini ./deploy/alembic.ini
 COPY backend/agentic_call_center ./backend/agentic_call_center
 COPY backend/migrations ./backend/migrations
-COPY deploy/ops ./deploy/ops
+COPY backend/tools/seed_demo.py backend/tools/rebuild_vector_store.py ./backend/tools/
 COPY sample_data ./sample_data
 COPY deploy/docker/entrypoint.sh /usr/local/bin/docker-entrypoint.sh
 
