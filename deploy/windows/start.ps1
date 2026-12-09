@@ -159,7 +159,7 @@ try {
     Write-Host "Backend health: $backendUrl$healthPath"
     Write-Host "API docs: $backendUrl/docs"
     if ($LiteWeb) {
-        Write-Host 'First login: see .run/agentic-call-center-lite-admin.txt.'
+        Write-Host 'First login: see .run/local/agentic-call-center-admin.txt.'
     } else {
         Write-Host 'First login: see .run/agentic-call-center-admin.txt if no password was configured.'
     }

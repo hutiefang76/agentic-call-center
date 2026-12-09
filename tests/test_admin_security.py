@@ -47,25 +47,29 @@ def test_dev_generates_random_password(monkeypatch):
     assert password != "123456"
 
 
-def test_legacy_bootstrap_file_moves_only_when_destination_is_absent(tmp_path):
-    legacy = tmp_path / "legacy.txt"
-    target = tmp_path / "current.txt"
-    legacy.write_bytes(b"sample")
-    seed._migrate_legacy_password_file(legacy, target)
-    assert not legacy.exists()
+def test_legacy_bootstrap_file_moves_to_new_directory_without_overwriting(tmp_path):
+    recent = tmp_path / "agentic-call-center-lite-admin.txt"
+    older = tmp_path / "lite-web-admin.txt"
+    target = tmp_path / "local" / "agentic-call-center-admin.txt"
+    recent.write_bytes(b"sample")
+    older.write_bytes(b"older sample")
+    seed._migrate_legacy_password_file(target, recent, older)
+    assert not recent.exists()
+    assert older.read_bytes() == b"older sample"
     assert target.read_bytes() == b"sample"
 
-    legacy.write_bytes(b"another sample")
-    seed._migrate_legacy_password_file(legacy, target)
-    assert legacy.read_bytes() == b"another sample"
+    recent.write_bytes(b"another sample")
+    seed._migrate_legacy_password_file(target, recent, older)
+    assert recent.read_bytes() == b"another sample"
     assert target.read_bytes() == b"sample"
 
-    legacy.unlink()
-    legacy.mkdir()
+    recent.unlink()
+    recent.mkdir()
     target.unlink()
-    seed._migrate_legacy_password_file(legacy, target)
-    assert legacy.is_dir()
-    assert not target.exists()
+    seed._migrate_legacy_password_file(target, recent, older)
+    assert recent.is_dir()
+    assert not older.exists()
+    assert target.read_bytes() == b"older sample"
 
 
 def test_token_bucket_limits_burst():

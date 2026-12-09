@@ -4,7 +4,7 @@
 安全默认值：
 - 生产环境必须显式设置 BOOTSTRAP_ADMIN_PASSWORD（≥8 位），否则拒绝启动；
 - 开发/Lite 模式未设置时生成随机密码，分别写入
-  .run/agentic-call-center-admin.txt 和 .run/agentic-call-center-lite-admin.txt；
+  .run/agentic-call-center-admin.txt 和 .run/local/agentic-call-center-admin.txt；
 - 新管理员首次登录必须修改密码。
 """
 import os
@@ -23,7 +23,7 @@ log = get_logger(__name__)
 
 BOOTSTRAP_PASSWORD_MIN_LENGTH = 8
 BOOTSTRAP_PASSWORD_FILE = PROJECT_ROOT / ".run" / "agentic-call-center-admin.txt"
-LITE_BOOTSTRAP_PASSWORD_FILE = PROJECT_ROOT / ".run" / "agentic-call-center-lite-admin.txt"
+LITE_BOOTSTRAP_PASSWORD_FILE = BOOTSTRAP_PASSWORD_FILE.parent / "local" / BOOTSTRAP_PASSWORD_FILE.name
 
 
 def resolve_bootstrap_password(settings: Settings | None = None) -> tuple[str, bool]:
@@ -64,17 +64,24 @@ def persist_generated_password(
     return target
 
 
-def _migrate_legacy_password_file(legacy: Path, target: Path) -> None:
+def _migrate_legacy_password_file(target: Path, *candidates: Path) -> None:
     try:
-        if legacy.is_symlink() or not legacy.is_file():
+        if target.parent.is_symlink() or target.parent.is_junction():
             return
-        # 用同目录硬链接建立新名称，避免在并发启动时覆盖目标文件。
-        os.link(legacy, target, follow_symlinks=False)
-        legacy.unlink(missing_ok=True)
+        for legacy in candidates:
+            if legacy.parent.is_symlink() or legacy.parent.is_junction():
+                continue
+            if legacy.is_symlink() or not legacy.is_file():
+                continue
+            target.parent.mkdir(exist_ok=True)
+            # 用硬链接建立新名称，避免在并发启动时覆盖目标文件。
+            os.link(legacy, target, follow_symlinks=False)
+            legacy.unlink(missing_ok=True)
+            return
     except (FileExistsError, FileNotFoundError):
         return
     except (OSError, NotImplementedError):
-        log.warning("seed.legacy_password_file_retained", password_file=str(legacy))
+        log.warning("seed.legacy_password_file_retained", target=str(target))
 
 
 async def seed_admin() -> None:
@@ -89,8 +96,11 @@ async def seed_admin() -> None:
             await session.execute(select(User).where(User.username == username))
         ).scalar_one_or_none()
         if exists:
-            legacy_name = "lite-web-admin.txt" if lite else "bootstrap-admin.txt"
-            _migrate_legacy_password_file(password_file.with_name(legacy_name), password_file)
+            legacy_names = (
+                ("agentic-call-center-lite-admin.txt", "lite-web-admin.txt") if lite else ("bootstrap-admin.txt",)
+            )
+            legacy_files = (BOOTSTRAP_PASSWORD_FILE.with_name(name) for name in legacy_names)
+            _migrate_legacy_password_file(password_file, *legacy_files)
             return
 
         password, generated = resolve_bootstrap_password(settings)
