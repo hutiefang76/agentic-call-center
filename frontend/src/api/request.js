@@ -28,7 +28,9 @@ request.interceptors.response.use(
     if (error.response?.status === 401) {
       localStorage.removeItem(AUTH_TOKEN_KEY)
       localStorage.removeItem(AUTH_USER_KEY)
-      window.location.href = '/login'
+      if (!/^\/login\/?$/i.test(window.location.pathname)) {
+        window.location.href = '/login'
+      }
     } else if (error.response?.status === 403 && data?.code === 'PASSWORD_CHANGE_REQUIRED') {
       ElMessage.warning(data.message || '请先修改初始密码')
       window.location.href = '/profile'
