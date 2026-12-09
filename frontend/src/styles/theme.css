@@ -1,0 +1,98 @@
+/* 全局主题基础：页面底色、文字色、原生控件配色 + 深色代码高亮 */
+
+:root {
+  --brand-wash: #d7ebe4;
+  --brand-shadow: #173e3216;
+  --brand-on-primary: #fff;
+  --el-bg-color-page: #f3f7f5;
+  --el-color-primary: #0d675b;
+  --el-color-primary-light-3: #317c71;
+  --el-color-primary-light-5: #80ada5;
+  --el-color-primary-light-7: #b9d2cb;
+  --el-color-primary-light-8: #cfe2dd;
+  --el-color-primary-light-9: #e7f2ee;
+  --el-color-primary-dark-2: #0b5249;
+}
+
+html.dark {
+  --brand-wash: #173a32;
+  --brand-shadow: #0005;
+  --brand-on-primary: #102622;
+  --el-bg-color-page: #131c1a;
+  --el-color-primary: #73c7b3;
+  --el-color-primary-light-3: #5da38f;
+  --el-color-primary-light-5: #48806f;
+  --el-color-primary-light-7: #365c52;
+  --el-color-primary-light-8: #2c4b44;
+  --el-color-primary-light-9: #233c36;
+  --el-color-primary-dark-2: #90d2c2;
+}
+
+.el-button--primary:not(.is-link, .is-plain, .is-text) {
+  --el-button-text-color: var(--brand-on-primary);
+  --el-button-hover-text-color: var(--brand-on-primary);
+  --el-button-active-text-color: var(--brand-on-primary);
+}
+
+html,
+body {
+  background: var(--el-bg-color-page);
+  color: var(--el-text-color-primary);
+}
+
+/* 让浏览器原生滚动条 / 表单控件跟随主题 */
+html { color-scheme: light; }
+html.dark { color-scheme: dark; }
+
+/* 主题切换时只过渡颜色，避免布局抖动 */
+body,
+#app,
+.app {
+  transition: background-color 0.2s ease, color 0.2s ease;
+}
+
+/* ---------------------------------------------------------
+ * highlight.js：默认引入 github 亮色主题，这里为深色模式补
+ * github-dark 的 token 配色（作用域限定在 html.dark）
+ * --------------------------------------------------------- */
+html.dark .hljs { color: #c9d1d9; background: transparent; }
+html.dark .hljs-doctag,
+html.dark .hljs-keyword,
+html.dark .hljs-meta .hljs-keyword,
+html.dark .hljs-template-tag,
+html.dark .hljs-template-variable,
+html.dark .hljs-type,
+html.dark .hljs-variable.language_ { color: #ff7b72; }
+html.dark .hljs-title,
+html.dark .hljs-title.class_,
+html.dark .hljs-title.class_.inherited__,
+html.dark .hljs-title.function_ { color: #d2a8ff; }
+html.dark .hljs-attr,
+html.dark .hljs-attribute,
+html.dark .hljs-literal,
+html.dark .hljs-meta,
+html.dark .hljs-number,
+html.dark .hljs-operator,
+html.dark .hljs-variable,
+html.dark .hljs-selector-attr,
+html.dark .hljs-selector-class,
+html.dark .hljs-selector-id { color: #79c0ff; }
+html.dark .hljs-regexp,
+html.dark .hljs-string,
+html.dark .hljs-meta .hljs-string { color: #a5d6ff; }
+html.dark .hljs-built_in,
+html.dark .hljs-symbol { color: #ffa657; }
+html.dark .hljs-comment,
+html.dark .hljs-code,
+html.dark .hljs-formula { color: #8b949e; }
+html.dark .hljs-name,
+html.dark .hljs-quote,
+html.dark .hljs-selector-tag,
+html.dark .hljs-selector-pseudo { color: #7ee787; }
+html.dark .hljs-subst { color: #c9d1d9; }
+html.dark .hljs-section { color: #1f6feb; font-weight: bold; }
+html.dark .hljs-bullet { color: #f2cc60; }
+html.dark .hljs-emphasis { color: #c9d1d9; font-style: italic; }
+html.dark .hljs-strong { color: #c9d1d9; font-weight: bold; }
+html.dark .hljs-addition { color: #aff5b4; background-color: #033a16; }
+html.dark .hljs-deletion { color: #ffdcd7; background-color: #67060c; }

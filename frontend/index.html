@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="description" content="面向电商客服的知识库与问答工作台" />
+    <meta name="application-name" content="Agentic Call Center" />
+    <link rel="icon" type="image/svg+xml" href="/brand-mark.svg" />
+    <title>Agentic 呼叫中心</title>
+    <script>
+      // 首屏防闪烁：在 CSS / Vue 加载前先把主题落到 <html> 上
+      (function () {
+        try {
+          var saved = localStorage.getItem('agentic-call-center:theme')
+          var dark = saved
+            ? saved === 'dark'
+            : window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches
+          if (dark) document.documentElement.classList.add('dark')
+          document.documentElement.style.colorScheme = dark ? 'dark' : 'light'
+        } catch (e) {}
+      })()
+    </script>
+  </head>
+  <body>
+    <div id="app"></div>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

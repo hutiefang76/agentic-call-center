@@ -1,0 +1,52 @@
+# 密钥与本地配置（严禁提交）
+.env*
+!.env.example
+!.env.docker.example
+
+plan.md
+docs/*.md
+docs/*.json
+# 评测/设计文档需要随仓库提交（可复现证据；其余 docs 仍保持本地）
+!docs/05-测试报告.md
+!docs/07-检索对比实验报告.md
+!docs/09-Agent评测报告.md
+!docs/10-Agent评测报告-v2.md
+!docs/设计取舍.md
+!docs/agent_eval_results.json
+!docs/agent_eval_v2.json
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+*.egg-info/
+
+# Node
+node_modules/
+dist/
+
+# 本地 SQLite 数据库
+*.db
+
+# 运行时 PID 文件
+.run/
+
+# 运行数据（向量库 / 上传文件 / 模型缓存）
+backend/data/
+
+# IDE / 系统
+.idea/
+.vscode/
+.DS_Store
+
+# 测试/工具缓存
+artifacts/
+aidoc/
+.workflow/
+.pytest_cache/
+.ruff_cache/
+.uv-work-cache/
+.npm-cache/
+*.log
+pytest-cache-files-*/

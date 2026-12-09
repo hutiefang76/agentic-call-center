@@ -1,0 +1,10 @@
+# 向量检索和本地推理的可选依赖。离线 Lite 模式无需安装。
+# 如需特定的 CPU、CUDA 或 ROCm 构建，先按 PyTorch 官方安装说明选择对应索引。
+-c requirements.lock
+
+torch==2.15.0                   # 本地模型推理
+sentence-transformers==6.3.0    # 本地 Embedding / Rerank
+accelerate==1.16.0              # 推理设备支持
+langchain-huggingface==1.3.0     # HuggingFaceEmbeddings（BGE-M3）
+langchain-chroma==1.2.0          # Chroma 向量库集成
+chromadb==1.5.9                  # 内嵌向量库

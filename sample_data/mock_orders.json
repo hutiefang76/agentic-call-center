@@ -1,0 +1,57 @@
+[
+  {
+    "order_id": "ORD-20260905-0001",
+    "product": "星河 X5 智能手机",
+    "status": "已签收",
+    "amount": 3999,
+    "created_at": "2026-09-05 10:23",
+    "logistics": "顺丰速运 演示运单",
+    "phone": "138****5678",
+    "address": "演示收货地址",
+    "user_id": 1
+  },
+  {
+    "order_id": "ORD-20260908-0002",
+    "product": "风语者 TWS 无线耳机",
+    "status": "运输中",
+    "amount": 599,
+    "created_at": "2026-09-08 19:05",
+    "logistics": "中通快递 演示运单",
+    "phone": "139****4321",
+    "address": "演示收货地址",
+    "user_id": 1
+  },
+  {
+    "order_id": "ORD-20260912-0003",
+    "product": "轻羽 14 笔记本电脑",
+    "status": "待发货",
+    "amount": 6499,
+    "created_at": "2026-09-12 08:41",
+    "logistics": "待揽收",
+    "phone": "136****2222",
+    "address": "演示收货地址",
+    "user_id": 1
+  },
+  {
+    "order_id": "ORD-20260915-0004",
+    "product": "护眼台灯 A1",
+    "status": "已完成",
+    "amount": 299,
+    "created_at": "2026-09-15 21:12",
+    "logistics": "京东物流 演示运单",
+    "phone": "137****4444",
+    "address": "演示收货地址",
+    "user_id": 1
+  },
+  {
+    "order_id": "ORD-20260918-0005",
+    "product": "星河平板 T10",
+    "status": "已取消",
+    "amount": 2299,
+    "created_at": "2026-09-18 12:30",
+    "logistics": "-",
+    "phone": "135****6666",
+    "address": "演示收货地址",
+    "user_id": 1
+  }
+]

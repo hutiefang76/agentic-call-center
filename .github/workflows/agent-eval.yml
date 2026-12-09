@@ -1,0 +1,88 @@
+name: Agent Eval (manual)
+
+# 真实 LLM 的全量 Agent 评测：手动触发，报告作为 artifact 上传。
+# 默认 BM25 Lite 模式（无需 GPU）；hybrid 需配置 EMBEDDING_API_* 并会安装 AI 重依赖。
+
+on:
+  workflow_dispatch:
+    inputs:
+      limit:
+        description: "评测用例数（1-48，48 = 全量）"
+        required: false
+        default: "48"
+      retrieval_mode:
+        description: "检索模式：bm25（Lite）或 hybrid（需 EMBEDDING_API_*）"
+        required: false
+        default: "bm25"
+        type: choice
+        options:
+          - bm25
+          - hybrid
+
+permissions:
+  contents: read
+
+jobs:
+  eval:
+    name: Agent Eval (${{ inputs.retrieval_mode }}, limit=${{ inputs.limit }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      EVAL_LIMIT: ${{ inputs.limit || '48' }}
+      MOCK_LLM: "false"
+      RETRIEVAL_MODE: ${{ inputs.retrieval_mode }}
+      EMBEDDING_PROVIDER: ${{ inputs.retrieval_mode == 'bm25' && 'none' || 'api' }}
+      RERANK_PROVIDER: "none"
+      APP_ENV: "test"
+      BOOTSTRAP_ADMIN_PASSWORD: "ci-bootstrap-password"
+      SECRET_KEY: "manual-eval-only-secret-0123456789abcdef0123456789"
+      DATABASE_URL: "sqlite+aiosqlite:///./agent_eval.db"
+      LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
+      LLM_BASE_URL: ${{ vars.LLM_BASE_URL || 'https://cn-beijing.maas.qianwenaiapi.com/compatible-mode/v1' }}
+      LLM_MODEL: ${{ vars.LLM_MODEL || 'qwen3.8-flash' }}
+      EMBEDDING_API_KEY: ${{ secrets.EMBEDDING_API_KEY }}
+      EMBEDDING_API_BASE: ${{ vars.EMBEDDING_API_BASE }}
+      EMBEDDING_API_MODEL: ${{ vars.EMBEDDING_API_MODEL || 'text-embedding-3-small' }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      - uses: actions/setup-python@v7.1.0
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: |
+            backend/requirements.txt
+            backend/requirements.lock
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r backend/requirements.lock
+
+      - name: Install AI dependencies (hybrid only)
+        if: inputs.retrieval_mode == 'hybrid'
+        run: pip install -r backend/requirements-ai.txt
+
+      - name: Seed demo catalog
+        run: |
+          python -m alembic -c config/alembic.ini upgrade head
+          python scripts/python/seed_demo.py
+
+      - name: Run agent eval
+        run: |
+          if [[ ! "$EVAL_LIMIT" =~ ^([1-9]|[1-3][0-9]|4[0-8])$ ]]; then
+            echo "Evaluation limit must be an integer from 1 to 48." >&2
+            exit 1
+          fi
+          python scripts/python/eval_agent.py \
+            --limit "$EVAL_LIMIT" \
+            --out artifacts/agent_eval.md
+
+      - name: Upload report
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: agent-eval-${{ inputs.retrieval_mode }}-${{ github.run_id }}
+          path: |
+            artifacts/agent_eval.md
+            artifacts/agent_eval_results.json
+          if-no-files-found: error
