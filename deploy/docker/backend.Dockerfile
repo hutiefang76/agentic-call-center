@@ -14,11 +14,12 @@ RUN python -m pip install --upgrade pip \
     && if [ "$INSTALL_AI" = "true" ]; then pip install -r backend/requirements-ai.txt; fi
 
 COPY LICENSE ./
-COPY config/alembic.ini ./config/alembic.ini
-COPY backend ./backend
-COPY scripts/python ./scripts/python
+COPY deploy/alembic.ini ./deploy/alembic.ini
+COPY backend/agentic_call_center ./backend/agentic_call_center
+COPY backend/migrations ./backend/migrations
+COPY deploy/ops ./deploy/ops
 COPY sample_data ./sample_data
-COPY scripts/docker/entrypoint.sh /usr/local/bin/docker-entrypoint.sh
+COPY deploy/docker/entrypoint.sh /usr/local/bin/docker-entrypoint.sh
 
 RUN chmod +x /usr/local/bin/docker-entrypoint.sh \
     && useradd --create-home --uid 10001 appuser \

@@ -6,7 +6,7 @@ E-01 演示数据集生成器（固定种子，可复现）。
 - 商品详情文案.md   （每个商品一节，供 prose 分块做多跳/语义检索）
 - 售后FAQ.md       （通用 + 品类售后问答，供 faq 分块）
 
-用法：python scripts/python/generate_catalog.py
+用法：python backend/tools/generate_catalog.py
 """
 from __future__ import annotations
 

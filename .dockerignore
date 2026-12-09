@@ -1,9 +1,8 @@
 .git
 .github
 .vscode
-.env
-.env.*
-config/env/.env*
+.workflow
+**/.env*
 .venv
 venv
 __pycache__
@@ -11,6 +10,8 @@ __pycache__
 backend/data
 backend/.pytest_cache
 backend/.ruff_cache
+.pytest_cache
+.ruff_cache
 frontend/node_modules
 frontend/dist
 frontend/.npm-cache

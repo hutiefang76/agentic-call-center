@@ -10,9 +10,9 @@ E-04 Agent 评测脚本（48 条用例，支持 Lite 模式）。
 - avg_steps / P50 / P95 延迟
 
 用法（项目根目录）：
-    python scripts/python/eval_agent.py                    # 全量 48 条
-    python scripts/python/eval_agent.py --limit 10         # 冒烟
-    python scripts/python/eval_agent.py --out docs/09-Agent评测报告.md
+    python backend/evaluation/eval_agent.py                    # 全量 48 条
+    python backend/evaluation/eval_agent.py --limit 10         # 冒烟
+    python backend/evaluation/eval_agent.py --out docs/09-Agent评测报告.md
 
 Lite 模式（RETRIEVAL_MODE=bm25 / EMBEDDING_PROVIDER=none）不会加载 BGE/reranker，
 可直接离线运行；产出文件旁会写入 agent_eval_results.json（含模型、环境、日期与逐条结果）。
@@ -205,7 +205,7 @@ def render_report(results: list[dict], version: str, elapsed_s: float, meta: dic
     lines += [
         "", "## 4. 说明与局限", "",
         "- 数据：`sample_data/demo_catalog`（72 商品）+ `sample_data/agent_cases.jsonl`（48 条）",
-        "- 复现：`python scripts/python/eval_agent.py`；Lite 模式可直接离线跑",
+        "- 复现：`python backend/evaluation/eval_agent.py`；Lite 模式可直接离线跑",
         "- 产物：本报告 + 同目录 `agent_eval_results.json`（模型/环境/日期/逐条结果）",
         "- 局限 1：评测集为自建且规模有限（48 条），路由规则在评测迭代中修复过，存在过拟合风险",
         "- 局限 2：任务完成基于关键词/路由/工具精确匹配，非人工逐条评分",

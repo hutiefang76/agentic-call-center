@@ -45,32 +45,32 @@ jobs:
       - name: Database migrations (SQLite)
         env:
           DATABASE_URL: "sqlite+aiosqlite:///./ci_migration.db"
-        run: python -m alembic -c config/alembic.ini upgrade head
+        run: python -m alembic -c deploy/alembic.ini upgrade head
 
       - name: Lint
-        run: ruff check backend scripts
+        run: ruff check backend deploy/ops
 
       - name: Unit tests
         run: python -m pytest backend/tests -q
 
       - name: Lite demo smoke test
-        run: python scripts/python/demo.py
+        run: python backend/tools/demo.py
 
       - name: Agent eval (Lite, deterministic smoke)
-        run: python scripts/python/eval_agent.py --limit 6 --out artifacts/agent_eval_lite.md
+        run: python backend/evaluation/eval_agent.py --limit 6 --out artifacts/agent_eval_lite.md
 
       - name: Prepare full eval database
         env:
           DATABASE_URL: "sqlite+aiosqlite:///./ci_eval.db"
         run: |
-          python -m alembic -c config/alembic.ini upgrade head
-          python scripts/python/seed_demo.py --reset
+          python -m alembic -c deploy/alembic.ini upgrade head
+          python deploy/ops/seed_demo.py --reset
 
       - name: Agent eval gate (Lite, 48 cases)
         env:
           DATABASE_URL: "sqlite+aiosqlite:///./ci_eval.db"
         run: |
-          python scripts/python/eval_suite.py \
+          python backend/evaluation/eval_suite.py \
             --arms agent,rag_fast --runs 1 --gate-arm agent \
             --fail-under-route 0.95 --fail-under-tools 0.80 --fail-under-refusal 0.95 \
             --max-errors 0 --max-empty 0 \
@@ -92,12 +92,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
-      COMPOSE_FILE: config/docker/compose.yml
+      COMPOSE_FILE: deploy/docker/compose.yml
     steps:
       - uses: actions/checkout@v7.0.1
 
       - name: Prepare Docker env
-        run: cp config/env/.env.docker.example config/env/.env.docker
+        run: cp deploy/env/.env.docker.example deploy/env/.env.docker
 
       - name: Validate compose config
         run: docker compose config >/dev/null
@@ -118,6 +118,7 @@ jobs:
             sleep 2
           done
           curl -fsS http://localhost:8080/ >/dev/null
+          curl -fsS http://localhost:8080/api/v1/health
 
       - name: Compose logs
         if: always()

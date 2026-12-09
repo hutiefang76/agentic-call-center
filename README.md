@@ -44,30 +44,34 @@ npm.cmd --prefix frontend ci
 
 ### 连接真实模型与数据库
 
-将 `config/env/.env.example` 复制为同目录的 `.env`，填写 MySQL 连接、`LLM_API_KEY`、`LLM_BASE_URL`、`LLM_MODEL` 与 `SECRET_KEY`。向量检索和重排的提供方也在同一文件中设置。使用本地模型或 Chroma 时，先按所需模式安装可选依赖。
+将 `deploy/env/.env.example` 复制为同目录的 `.env`，填写 MySQL 连接、`LLM_API_KEY`、`LLM_BASE_URL`、`LLM_MODEL` 与 `SECRET_KEY`。向量检索和重排的提供方也在同一文件中设置。使用本地模型或 Chroma 时，先按所需模式安装可选依赖。
 
 ```powershell
 uv pip install --python .\.venv\Scripts\python.exe -r backend/requirements-ai.txt
 .\start.ps1
 ```
 
-将 `config/env/.env.docker.example` 复制为同目录的 `.env.docker`，设置签名密钥和管理员初始密码，然后在项目根目录执行：
+### Docker 启动
+
+将 `deploy/env/.env.docker.example` 复制为同目录的 `.env.docker`，设置签名密钥和管理员初始密码，然后在项目根目录执行。
 
 ```powershell
-docker compose --env-file config/env/.env.docker -f config/docker/compose.yml up --build
+docker compose --env-file deploy/env/.env.docker -f deploy/docker/compose.yml up --build
 ```
 
-默认网页端口为 8080。使用 MySQL 时，在 `up` 前再加 `-f config/docker/compose.mysql.yml`。
+默认网页端口为 8080。使用 MySQL 时，在 `up` 前再加 `-f deploy/docker/compose.mysql.yml`。
 
 ## 项目目录
 
-- `backend/agentic_call_center/` 是 Python 业务包，数据库迁移和测试位于独立目录。
-- `scripts/` 放置 Windows、Docker、Python 工具和实验脚本。根目录的启停文件调用这些脚本。
-- `config/` 放置 Alembic、运行环境和 Docker 配置。前端的 Vite 配置位于 `frontend/config/`。
+- `backend/agentic_call_center/` 是 Python 业务包。`backend/migrations/` 存放数据库迁移版本，`backend/tests/` 存放自动化测试，`backend/data/` 存放本机运行数据，由 Git 忽略。
+- `backend/tools/` 用于运行命令行演示和生成样例商品，`backend/evaluation/` 用于运行检索实验和 Agent 评测。
+- `deploy/` 集中存放应用启停、Docker 部署、环境模板、Alembic 配置、样例入库和索引维护入口。根目录的 `start.bat`、`start.ps1`、`stop.ps1` 是 Windows 启停入口。
+- `frontend/config/` 存放 Vite 配置。`docs/` 存放设计说明、上游测试与评测快照。
 
 ## 验证与资料
 
 - 后端测试由 `.github/workflows/ci.yml` 定义，覆盖数据库迁移、Lite 演示和 Agent 评测。
+- 需要手动迁移数据库时，在项目根目录使用项目 Python 环境运行 `python -m alembic -c deploy/alembic.ini upgrade head`。
 - 前端构建使用 `npm.cmd --prefix frontend run build`。
 - [设计取舍](docs/设计取舍.md)说明意图路由、检索和工具调用设计。
 - [历史评测快照](docs/10-Agent评测报告-v2.md)保留上游的评测条件和原始结果。

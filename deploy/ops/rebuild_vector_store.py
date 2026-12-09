@@ -3,7 +3,7 @@
 
 适用：Chroma 报 "Error loading hnsw index" / 索引与 chunks 不一致 / 演示前重置。
 
-用法：python scripts/python/rebuild_vector_store.py
+用法：python deploy/ops/rebuild_vector_store.py
 """
 from __future__ import annotations
 

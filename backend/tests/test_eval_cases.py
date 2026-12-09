@@ -15,8 +15,8 @@ CASES_PATH = ROOT / "sample_data" / "agent_cases.jsonl"
 
 
 def _load_module():
-    """按路径加载 scripts/python/eval_agent.py。"""
-    path = ROOT / "scripts" / "python" / "eval_agent.py"
+    """按路径加载 backend/evaluation/eval_agent.py。"""
+    path = ROOT / "backend" / "evaluation" / "eval_agent.py"
     spec = importlib.util.spec_from_file_location("eval_agent_script", path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)

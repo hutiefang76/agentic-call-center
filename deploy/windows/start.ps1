@@ -10,8 +10,7 @@ $projectRoot = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..\..')).Pat
 $backendPath = Join-Path $projectRoot 'backend'
 $frontendPath = Join-Path $projectRoot 'frontend'
 $pythonPath = Join-Path $projectRoot '.venv\Scripts\python.exe'
-$scriptPath = Join-Path $projectRoot 'scripts\python'
-$configPath = Join-Path $projectRoot 'config'
+$deployPath = Join-Path $projectRoot 'deploy'
 $runPath = Join-Path $projectRoot '.run'
 
 function Invoke-BackendCommand {
@@ -67,14 +66,15 @@ if (-not (Test-Path -LiteralPath $pythonPath -PathType Leaf)) {
     throw 'The .venv Python environment is missing. See the setup steps in README.md.'
 }
 if ($Lite) {
-    Invoke-BackendCommand -X utf8 (Join-Path $scriptPath 'demo.py')
+    Invoke-BackendCommand -X utf8 (Join-Path $backendPath 'tools\demo.py')
     return
 }
 
 if (-not $LiteWeb -and
-    -not (Test-Path -LiteralPath (Join-Path $configPath 'env\.env') -PathType Leaf) -and
+    -not (Test-Path -LiteralPath (Join-Path $deployPath 'env\.env') -PathType Leaf) -and
+    -not (Test-Path -LiteralPath (Join-Path $projectRoot 'config\env\.env') -PathType Leaf) -and
     -not (Test-Path -LiteralPath (Join-Path $projectRoot '.env') -PathType Leaf)) {
-    throw 'Create config/env/.env from config/env/.env.example for the full stack, or use -LiteWeb.'
+    throw 'Create deploy/env/.env from deploy/env/.env.example for the full stack, or use -LiteWeb.'
 }
 $nodePath = (Get-Command node.exe -ErrorAction Stop).Source
 if (-not (Test-Path -LiteralPath (Join-Path $frontendPath 'node_modules\vite\bin\vite.js') -PathType Leaf)) {
@@ -141,9 +141,9 @@ try {
         $originalEnvironment[$item.Key] = [Environment]::GetEnvironmentVariable($item.Key)
         [Environment]::SetEnvironmentVariable($item.Key, $item.Value)
     }
-    Invoke-BackendCommand -m alembic -c (Join-Path $configPath 'alembic.ini') upgrade head
+    Invoke-BackendCommand -m alembic -c (Join-Path $deployPath 'alembic.ini') upgrade head
     if ($LiteWeb -and $needsSeed) {
-        Invoke-BackendCommand (Join-Path $scriptPath 'seed_demo.py') --missing-only
+        Invoke-BackendCommand (Join-Path $deployPath 'ops\seed_demo.py') --missing-only
         New-Item -ItemType File -Force -Path $seedReceipt | Out-Null
     }
     $startedWeb = $true

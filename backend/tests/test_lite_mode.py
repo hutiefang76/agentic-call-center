@@ -2,6 +2,7 @@
 import pytest
 from langchain_core.messages import HumanMessage, ToolMessage
 
+from agentic_call_center.core import config
 from agentic_call_center.db.compat import BigInt, LongText, Ts6
 from agentic_call_center.services import llm as llm_mod
 from agentic_call_center.services.bm25_index import Bm25Index
@@ -14,6 +15,32 @@ CATALOG = [
     ("c2", "Q：商品支持无理由退货吗？\nA：支持，自签收之日起 7 天内可申请。", {"doc_name": "售后FAQ.md", "chunk_type": "faq"}),
     ("c3", "商品ID: P016\n名称: 风语者 Air Pro\n续航时间: 30小时", {"doc_name": "商品参数表.csv", "chunk_type": "param"}),
 ]
+
+
+def test_dotenv_uses_deploy_then_previous_paths_and_lite_ignores_all(tmp_path, monkeypatch):
+    sources = [
+        ("ENV_FILE", tmp_path / "deploy" / "env" / ".env", "deploy-env"),
+        ("PREVIOUS_ENV_FILE", tmp_path / "config" / "env" / ".env", "config-env"),
+        ("LEGACY_ENV_FILE", tmp_path / ".env", "root-env"),
+    ]
+    monkeypatch.delenv("LANGSMITH_PROJECT", raising=False)
+    for name, path, value in sources:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(f"LANGSMITH_PROJECT={value}\n", encoding="utf-8")
+        monkeypatch.setattr(config, name, path)
+
+    try:
+        monkeypatch.setenv("AGENTIC_CALL_CENTER_IGNORE_DOTENV", "1")
+        config.get_settings.cache_clear()
+        assert config.get_settings().langsmith_project == "agentic-call-center"
+
+        monkeypatch.delenv("AGENTIC_CALL_CENTER_IGNORE_DOTENV")
+        for _, path, value in sources:
+            config.get_settings.cache_clear()
+            assert config.get_settings().langsmith_project == value
+            path.unlink()
+    finally:
+        config.get_settings.cache_clear()
 
 
 def test_compat_types_render_on_sqlite():

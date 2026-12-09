@@ -14,7 +14,7 @@ def _run_alembic(args: list[str], db_path: Path) -> subprocess.CompletedProcess:
     env["DATABASE_URL"] = "sqlite+aiosqlite:///" + db_path.as_posix()
     env["APP_ENV"] = "test"
     return subprocess.run(
-        [sys.executable, "-m", "alembic", "-c", str(ROOT / "config" / "alembic.ini"), *args],
+        [sys.executable, "-m", "alembic", "-c", str(ROOT / "deploy" / "alembic.ini"), *args],
         cwd=ROOT,
         env=env,
         capture_output=True,

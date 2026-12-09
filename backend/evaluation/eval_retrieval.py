@@ -3,7 +3,7 @@
 实验一：纯向量 vs 混合检索（BM25+向量 RRF） vs 混合+rerank
 实验二：查询改写 on/off（多轮指代问题）
 指标：命中率@5（预期知识块进入 top-5）、MRR@5（首个相关结果排名倒数均值）
-运行：python scripts/experiments/eval_retrieval.py
+运行：python backend/evaluation/eval_retrieval.py
 输出：控制台和 artifacts/retrieval-eval.md
 """
 import asyncio
@@ -167,7 +167,7 @@ def _build_report(exp1, no_rw, yes_rw, examples) -> str:
     lines = [
         "# 检索对比实验报告",
         "",
-        "> 生成脚本：`scripts/experiments/eval_retrieval.py`（可重复运行）",
+        "> 生成脚本：`backend/evaluation/eval_retrieval.py`（可重复运行）",
         "> 评测集：单轮问题 23 条（覆盖参数表/FAQ/详情文案三类知识块）+ 多轮指代问题 5 条",
         f"> 指标：命中率@{K}（预期知识块进入 top-{K}）、MRR@{K}（首个相关结果排名倒数均值）",
         "",

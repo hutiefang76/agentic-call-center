@@ -7,7 +7,7 @@ Lite 模式一键演示。
 - 确定性 Mock LLM（固定工具调用与引用）
 
 用法：
-    python scripts/python/demo.py
+    python backend/tools/demo.py
 """
 from __future__ import annotations
 

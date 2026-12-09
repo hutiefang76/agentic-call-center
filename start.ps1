@@ -5,4 +5,4 @@ param(
     [int]$FrontendPort
 )
 
-& (Join-Path $PSScriptRoot 'scripts\windows\start.ps1') @PSBoundParameters
+& (Join-Path $PSScriptRoot 'deploy\windows\start.ps1') @PSBoundParameters

@@ -5,9 +5,9 @@ E-02 演示数据一键入库。
 （解析→清洗→分块→BGE 向量化→BM25），保证与前端上传行为一致。
 
 用法：
-    python scripts/python/seed_demo.py            # 追加/覆盖同名演示文档
-    python scripts/python/seed_demo.py --missing-only  # 跳过已完成的演示文档
-    python scripts/python/seed_demo.py --reset    # 先清空 documents/chunks 再灌
+    python deploy/ops/seed_demo.py            # 追加/覆盖同名演示文档
+    python deploy/ops/seed_demo.py --missing-only  # 跳过已完成的演示文档
+    python deploy/ops/seed_demo.py --reset    # 先清空 documents/chunks 再灌
 """
 from __future__ import annotations
 
@@ -68,7 +68,7 @@ async def seed(*, missing_only: bool = False) -> None:
             continue
         src = CATALOG_DIR / name
         if not src.exists():
-            raise SystemExit(f"missing file: {src}（先运行 scripts/python/generate_catalog.py）")
+            raise SystemExit(f"missing file: {src}（先运行 backend/tools/generate_catalog.py）")
         ext = src.suffix.lstrip(".")
         doc_id = gen_uuid()
         stored = stored_name(doc_id, ext)
@@ -104,7 +104,7 @@ async def main() -> None:
     async with engine.connect() as conn:
         tables = await conn.run_sync(lambda sync_conn: inspect(sync_conn).get_table_names())
     if "documents" not in tables:
-        raise SystemExit("数据库尚未初始化，请先在项目根目录运行：python -m alembic -c config/alembic.ini upgrade head")
+        raise SystemExit("数据库尚未初始化，请先在项目根目录运行：python -m alembic -c deploy/alembic.ini upgrade head")
     if args.reset:
         await reset_documents()
     await seed(missing_only=args.missing_only)

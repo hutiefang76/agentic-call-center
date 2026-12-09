@@ -43,8 +43,8 @@ async def ensure_schema_ready() -> None:
         raise RuntimeError(
             "数据库尚未初始化（缺少表："
             + ", ".join(missing)
-            + "）。请从项目根目录运行 python -m alembic -c config/alembic.ini upgrade head。"
-            "已有旧库请先运行 python -m alembic -c config/alembic.ini stamp a269dc6291ef，再升级。"
+            + "）。请从项目根目录运行 python -m alembic -c deploy/alembic.ini upgrade head。"
+            "已有旧库请先运行 python -m alembic -c deploy/alembic.ini stamp a269dc6291ef，再升级。"
         )
 
 

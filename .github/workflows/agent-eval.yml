@@ -65,8 +65,8 @@ jobs:
 
       - name: Seed demo catalog
         run: |
-          python -m alembic -c config/alembic.ini upgrade head
-          python scripts/python/seed_demo.py
+          python -m alembic -c deploy/alembic.ini upgrade head
+          python deploy/ops/seed_demo.py
 
       - name: Run agent eval
         run: |
@@ -74,7 +74,7 @@ jobs:
             echo "Evaluation limit must be an integer from 1 to 48." >&2
             exit 1
           fi
-          python scripts/python/eval_agent.py \
+          python backend/evaluation/eval_agent.py \
             --limit "$EVAL_LIMIT" \
             --out artifacts/agent_eval.md
 

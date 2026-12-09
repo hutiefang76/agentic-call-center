@@ -47,7 +47,7 @@
 ## 4. 说明与局限
 
 - 数据：`sample_data/demo_catalog`（72 商品）+ `sample_data/agent_cases.jsonl`（48 条）
-- 在项目根目录运行 `python scripts/python/eval_agent.py --out artifacts/agent_eval.md`。配置 Lite 模式后可离线运行。
+- 在项目根目录运行 `python backend/evaluation/eval_agent.py --out artifacts/agent_eval.md`。配置 Lite 模式后可离线运行。
 - 上游评测快照记录了模型、运行环境、执行日期和逐条结果。[查看评测数据](agent_eval_results.json)
 - 局限 1：上游自建评测集只有 48 条用例，迭代期间调整过路由规则，存在过拟合风险。
 - 局限 2：任务完成基于关键词/路由/工具精确匹配，非人工逐条评分

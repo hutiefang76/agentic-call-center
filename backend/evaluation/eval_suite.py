@@ -11,10 +11,10 @@
 
 用法（项目根目录）：
     # Lite 冒烟
-    python scripts/python/eval_suite.py --arms agent,rag_fast --runs 1 --limit 6
+    python backend/evaluation/eval_suite.py --arms agent,rag_fast --runs 1 --limit 6
 
     # 全量真实 LLM 多臂 × 3 次
-    python scripts/python/eval_suite.py --arms all --runs 3 --split all
+    python backend/evaluation/eval_suite.py --arms all --runs 3 --split all
 
 产物：
     docs/10-Agent评测报告-v2.md
@@ -37,19 +37,8 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Iterator
 
-SCRIPTS_DIR = Path(__file__).resolve().parent
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(SCRIPTS_DIR))
 sys.path.insert(0, str(ROOT / "backend"))
-
-from eval_agent import (  # noqa: E402
-    ROUTE_LABEL,
-    dataset_version,
-    evaluate_case,
-    is_refusal,
-    load_cases,
-    pct,
-)
 
 from agentic_call_center.core.config import get_settings  # noqa: E402
 from agentic_call_center.services import embeddings, reranker  # noqa: E402
@@ -62,6 +51,14 @@ from agentic_call_center.services.rag.generation import SYSTEM_PROMPT as RAG_SYS
 from agentic_call_center.services.rag.generation import make_messages  # noqa: E402
 from agentic_call_center.services.rag.retrieval import hybrid_search, is_relevant, rerank_top  # noqa: E402
 from agentic_call_center.services.rag.rewrite import rewrite_query  # noqa: E402
+from evaluation.eval_agent import (  # noqa: E402
+    ROUTE_LABEL,
+    dataset_version,
+    evaluate_case,
+    is_refusal,
+    load_cases,
+    pct,
+)
 
 ARM_CONFIGS: dict[str, dict[str, Any] | None] = {
     "agent": {},
@@ -441,10 +438,10 @@ def render_report(payload: dict) -> str:
         "",
         "```bash",
         "# Lite 冒烟（无 Key）",
-        "python scripts/python/eval_suite.py --arms agent,rag_fast --runs 1 --limit 6",
+        "python backend/evaluation/eval_suite.py --arms agent,rag_fast --runs 1 --limit 6",
         "",
         "# 全量真实 LLM：多臂 × 3 次",
-        "python scripts/python/eval_suite.py --arms all --runs 3 --split all",
+        "python backend/evaluation/eval_suite.py --arms all --runs 3 --split all",
         "```",
         "",
         "> dev/holdout 按 case id 的 sha256 固定划分；holdout 不参与日常调参。",

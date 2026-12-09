@@ -1,5 +1,5 @@
 """
-应用配置：优先从 config/env/.env 加载运行参数。
+应用配置：优先从 deploy/env/.env 加载运行参数。
 集中管理 LLM（阿里云百炼）、MySQL、服务密钥、本地模型路径等配置。
 """
 import os
@@ -13,7 +13,8 @@ from agentic_call_center.core.url_policy import validate_provider_url
 
 BACKEND_ROOT = Path(__file__).resolve().parents[2]
 PROJECT_ROOT = BACKEND_ROOT.parent
-ENV_FILE = PROJECT_ROOT / "config" / "env" / ".env"
+ENV_FILE = PROJECT_ROOT / "deploy" / "env" / ".env"
+PREVIOUS_ENV_FILE = PROJECT_ROOT / "config" / "env" / ".env"
 LEGACY_ENV_FILE = PROJECT_ROOT / ".env"
 
 
@@ -185,4 +186,5 @@ def get_settings() -> Settings:
     """全局单例配置（进程内缓存）"""
     if ignore_dotenv():
         return Settings(_env_file=None)
-    return Settings(_env_file=ENV_FILE if ENV_FILE.is_file() else LEGACY_ENV_FILE)
+    env_paths = (ENV_FILE, PREVIOUS_ENV_FILE, LEGACY_ENV_FILE)
+    return Settings(_env_file=next((path for path in env_paths if path.is_file()), ENV_FILE))

@@ -50,10 +50,10 @@
 
 ```bash
 # 配置 Lite 模式后运行，无需模型 API Key
-python scripts/python/eval_suite.py --arms agent,rag_fast --runs 1 --limit 6 --out artifacts/agent_eval_v2_lite.md --json-out artifacts/agent_eval_v2_lite.json
+python backend/evaluation/eval_suite.py --arms agent,rag_fast --runs 1 --limit 6 --out artifacts/agent_eval_v2_lite.md --json-out artifacts/agent_eval_v2_lite.json
 
 # 使用真实 LLM，逐一比较两种方案，各运行 3 次
-python scripts/python/eval_suite.py --arms agent,rag_fast --runs 3 --split all --out artifacts/agent_eval_v2.md --json-out artifacts/agent_eval_v2.json
+python backend/evaluation/eval_suite.py --arms agent,rag_fast --runs 3 --split all --out artifacts/agent_eval_v2.md --json-out artifacts/agent_eval_v2.json
 ```
 
 > dev/holdout 按 case id 的 sha256 固定划分；holdout 不参与日常调参。

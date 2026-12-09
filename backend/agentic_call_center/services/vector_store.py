@@ -37,7 +37,7 @@ def _guard_embedding_change() -> None:
             "vector_store.embedding_changed",
             old=old,
             new=sig,
-            hint="Embedding 已变更，请在项目根目录运行 python scripts/python/rebuild_vector_store.py",
+            hint="Embedding 已变更，请在项目根目录运行 python deploy/ops/rebuild_vector_store.py",
         )
     _SIG_FILE.write_text(sig, encoding="utf-8")
 

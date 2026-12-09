@@ -1,13 +1,13 @@
 """Agent 冒烟测试：预加载模型后跑一条问题，打印路由/工具/引用/答案。
 
 用法（项目根目录）：
-    python scripts/python/agent_smoke.py "对比星河 X5 和星河 X5 Pro 的价格"
+    python backend/evaluation/agent_smoke.py "对比星河 X5 和星河 X5 Pro 的价格"
 """
 import asyncio
 import sys
 from pathlib import Path
 
-# 允许直接 `python scripts/python/agent_smoke.py` 运行（把 backend/ 加入 sys.path）
+# 允许直接 `python backend/evaluation/agent_smoke.py` 运行（把 backend/ 加入 sys.path）
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "backend"))
 
 from agentic_call_center.db.base import engine

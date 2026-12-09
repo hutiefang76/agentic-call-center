@@ -10,7 +10,7 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 def _load_module():
-    path = ROOT / "scripts" / "python" / "eval_suite.py"
+    path = ROOT / "backend" / "evaluation" / "eval_suite.py"
     spec = importlib.util.spec_from_file_location("eval_suite_script", path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
