@@ -3,6 +3,7 @@ updates:
   - package-ecosystem: "pip"
     directory: "/requirements"
     target-branch: "dev"
+    exclude-paths: ["ai.txt"]
     schedule:
       interval: "weekly"
     open-pull-requests-limit: 5

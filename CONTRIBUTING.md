@@ -20,6 +20,12 @@ git switch -c fix/example upstream/dev
 
 Dependabot 常规更新提交到 `dev`。如果 GitHub 将安全更新开到默认分支 `main`，维护者将修复通过 PR 合入 `dev`，再随发布 PR 进入 `main`。[Dependabot 分支设置](https://docs.github.com/en/code-security/reference/supply-chain-security/dependabot-options-reference#target-branch)
 
+调整 Python 基础依赖时，在同一个 PR 中更新锁文件。可选模型依赖 `requirements/ai.txt` 由维护者单独核对。
+
+```sh
+uv pip compile requirements/base.txt --universal --python-version 3.12 --no-header -o requirements/base.lock
+```
+
 ## 发布版本
 
 由维护者从本仓库 `dev` 向 `main` 提交发布 PR。

@@ -72,7 +72,11 @@ jobs:
     steps:
       - name: Publish release notes for the existing tag
         run: |
-          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+          if unpublished=$(gh release view "$GITHUB_REF_NAME" --json isDraft,isPrerelease --jq '.isDraft or .isPrerelease' 2>/dev/null); then
+            if [[ "$unpublished" != false ]]; then
+              echo 'This stable tag already has a draft or prerelease. Review it before publishing.' >&2
+              exit 1
+            fi
             echo 'A GitHub Release already exists for this tag.'
           else
             gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes
