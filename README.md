@@ -97,7 +97,8 @@ docker compose --env-file deploy/docker/.env -f deploy/docker/compose.yml up --b
 
 ## 验证与资料
 
-- 后端测试由 `.github/workflows/ci.yml` 定义，覆盖数据库迁移、Lite 演示和 Agent 评测。
+- 提交改动和发布版本的流程见 [贡献指南](CONTRIBUTING.md)。
+- [GitHub Actions CI](.github/workflows/ci.yml) 检查后端、前端构建、Windows 启动和 Docker Compose，后端检查包含数据库迁移、Lite 演示和 Agent 评测。
 - `migrations/` 存放数据库迁移。需要手动迁移时，在项目根目录使用项目 Python 环境运行 `python -m alembic -c migrations/alembic.ini upgrade head`。
 - 本机开发、测试和前端构建命令见 [AGENTS.md](AGENTS.md)。
 - [设计取舍](docs/设计取舍.md)说明意图路由、检索和工具调用设计。

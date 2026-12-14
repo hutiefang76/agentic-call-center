@@ -2,8 +2,10 @@ name: CI
 
 on:
   push:
-    branches: [master, main]
+    branches: [main, dev]
   pull_request:
+    branches: [main, dev]
+  workflow_call:
 
 permissions:
   contents: read
@@ -187,3 +189,32 @@ jobs:
           } finally {
             .\stop.ps1
           }
+
+  gate:
+    name: CI gate
+    if: always()
+    needs: [backend, frontend, docker, windows]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require the four checks and the release PR source
+        env:
+          BACKEND_RESULT: ${{ needs.backend.result }}
+          FRONTEND_RESULT: ${{ needs.frontend.result }}
+          DOCKER_RESULT: ${{ needs.docker.result }}
+          WINDOWS_RESULT: ${{ needs.windows.result }}
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_REF: ${{ github.base_ref }}
+          HEAD_REF: ${{ github.head_ref }}
+          HEAD_REPOSITORY: ${{ github.event.pull_request.head.repo.full_name }}
+        run: |
+          if [[ "$EVENT_NAME" == pull_request && "$BASE_REF" == main &&
+                ( "$HEAD_REF" != dev || "$HEAD_REPOSITORY" != "$GITHUB_REPOSITORY" ) ]]; then
+            echo 'Open feature and fix PRs against dev. Release PRs into main must come from this repository’s dev branch.' >&2
+            exit 1
+          fi
+          if [[ "$BACKEND_RESULT" != success || "$FRONTEND_RESULT" != success ||
+                "$DOCKER_RESULT" != success || "$WINDOWS_RESULT" != success ]]; then
+            printf 'Required checks did not pass: backend=%s frontend=%s docker=%s windows=%s\n' \
+              "$BACKEND_RESULT" "$FRONTEND_RESULT" "$DOCKER_RESULT" "$WINDOWS_RESULT" >&2
+            exit 1
+          fi
