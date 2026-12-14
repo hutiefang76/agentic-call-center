@@ -1,0 +1,83 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    name: Validate release tag
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Check tag, branch ancestry and project versions
+        run: |
+          pattern='^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$'
+          if [[ ! "$GITHUB_REF_NAME" =~ $pattern ]]; then
+            echo 'Use a stable version tag in the form vX.Y.Z.' >&2
+            exit 1
+          fi
+
+          if ! git merge-base --is-ancestor HEAD refs/remotes/origin/main; then
+            echo 'The tag must point to a commit already merged into main.' >&2
+            exit 1
+          fi
+
+          python3 - "${GITHUB_REF_NAME#v}" <<'PY'
+          import json
+          import runpy
+          import sys
+          from pathlib import Path
+
+          version = sys.argv[1]
+          backend = runpy.run_path("src/agentic_call_center/__init__.py").get("__version__")
+          frontend = json.loads(Path("frontend/package.json").read_text(encoding="utf-8"))
+          lock = json.loads(Path("frontend/package-lock.json").read_text(encoding="utf-8"))
+          versions = {
+              "Python package": backend,
+              "frontend/package.json": frontend["version"],
+              "frontend/package-lock.json": lock["version"],
+              "frontend/package-lock.json root package": lock["packages"][""]["version"],
+          }
+          for name, actual in versions.items():
+              if actual != version:
+                  sys.exit(f"{name} declares {actual!r}, expected {version!r}.")
+          PY
+
+  checks:
+    name: Test the tagged commit
+    needs: validate
+    uses: ./.github/workflows/ci.yml
+
+  publish:
+    name: Publish GitHub Release
+    needs: checks
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Publish release notes for the existing tag
+        run: |
+          if unpublished=$(gh release view "$GITHUB_REF_NAME" --json isDraft,isPrerelease --jq '.isDraft or .isPrerelease' 2>/dev/null); then
+            if [[ "$unpublished" != false ]]; then
+              echo 'This stable tag already has a draft or prerelease. Review it before publishing.' >&2
+              exit 1
+            fi
+            echo 'A GitHub Release already exists for this tag.'
+          else
+            gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes
+          fi
