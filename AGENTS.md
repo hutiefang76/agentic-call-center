@@ -1,6 +1,7 @@
 # Agentic 呼叫中心开发指引
 
 从仓库根目录执行命令。启动和环境参数见 [README](README.md)。
+分支选择、PR 和版本发布流程见 [贡献指南](CONTRIBUTING.md)。
 
 ## 目录
 
